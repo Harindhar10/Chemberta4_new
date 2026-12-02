@@ -281,6 +281,26 @@ def test_autosolve_logs_the_pipeline_output_before_ranking(monkeypatch, stub_sco
     assert len(rec["explanations"]) == len(rec["confidence"]) == 3
 
 
+def test_pipeline_mode_sums_token_usage_over_attempts(monkeypatch):
+    import chemberta4.deepretro.llm as llm
+
+    def fake_pipeline(smiles, **kwargs):
+        kwargs["trace"].extend([
+            {"attempt": 0, "status": 504, "input_tokens": 100, "output_tokens": 1024,
+             "reasoning_tokens": None},
+            {"attempt": 1, "status": 200, "input_tokens": 100, "output_tokens": 300,
+             "reasoning_tokens": 40},
+        ])
+        return [A], ["e"], [0.5]
+
+    monkeypatch.setattr(llm, "llm_pipeline", fake_pipeline)
+    rec = task.generate_one(ROW, 0, model="m", mode="pipeline")
+    assert (rec["input_tokens"], rec["output_tokens"]) == (200, 1324)
+    assert rec["reasoning_tokens"] == 40
+    assert rec["total_tokens"] == 1524
+    assert "timestamp" in rec
+
+
 def test_pipeline_mode_is_not_capped(monkeypatch):
     stub_pipeline(monkeypatch, [A, B, C, D])
     assert len(task.generate_one(ROW, 0, model="m", mode="pipeline")["proposals"]) == 4

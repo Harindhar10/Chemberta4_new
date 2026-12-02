@@ -23,7 +23,7 @@ from typing import Any, Iterable, NamedTuple
 import numpy as np
 import pandas as pd
 
-from chemberta4.evaluation.backends.base import ModelBackend, Response
+from chemberta4.evaluation.backends.base import ModelBackend, Response, usage_fields
 from chemberta4.evaluation.runner import load_jsonl
 from chemberta4.tasks.chemllmbench.registry import TASKS, primary_metric
 
@@ -194,7 +194,6 @@ def make_record(
         else:
             status = "parse_error"
 
-    usage = response.usage
     return {
         "run_id": run_id,
         "model": getattr(backend, "model", "unknown"),
@@ -214,13 +213,7 @@ def make_record(
         "status": status,
         "error": error,
         "stop_reason": response.stop_reason or None,
-        "input_tokens": usage.get("input_tokens", 0),
-        "output_tokens": usage.get("output_tokens", 0),
-        "cache_read_tokens": usage.get("cache_read_tokens", 0),
-        "cache_write_tokens": usage.get("cache_write_tokens", 0),
-        "reasoning_tokens": usage.get("reasoning_tokens"),
-        "reasoning_chars": usage.get("reasoning_chars", 0),
-        "cost_usd": usage.get("cost_usd"),
+        **usage_fields(response.usage),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 

@@ -17,7 +17,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from chemberta4.evaluation.backends.base import ModelBackend, Response
+from chemberta4.evaluation.backends.base import ModelBackend, Response, usage_fields
 from chemberta4.tasks.moleculenet.prompts import (
     build_messages,
     load_split,
@@ -147,7 +147,6 @@ def make_record(
         else:
             status = "parse_error"
 
-    usage = response.usage
     provider = getattr(backend, "provider", "") or "local"
     return {
         "run_id": run_id,
@@ -168,12 +167,6 @@ def make_record(
         "status": status,
         "error": error,
         "stop_reason": response.stop_reason or None,
-        "input_tokens": usage.get("input_tokens", 0),
-        "output_tokens": usage.get("output_tokens", 0),
-        "cache_read_tokens": usage.get("cache_read_tokens", 0),
-        "cache_write_tokens": usage.get("cache_write_tokens", 0),
-        "reasoning_tokens": usage.get("reasoning_tokens"),
-        "reasoning_chars": usage.get("reasoning_chars", 0),
-        "cost_usd": usage.get("cost_usd"),
+        **usage_fields(response.usage),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }

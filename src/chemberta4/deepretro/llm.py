@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+from datetime import datetime, timezone
 from typing import Any, cast
 
 import litellm
@@ -39,6 +40,7 @@ from chemberta4.deepretro.llm_interface import (
 )
 from chemberta4.deepretro.llm_trace import include_reasoning_in_langfuse_output
 from chemberta4.deepretro.utils_molecule import validity_check
+from chemberta4.evaluation.backends.base import usage_fields
 
 load_dotenv()
 
@@ -145,6 +147,7 @@ def call_LLM(
     enable_thinking: bool = True,
     thinking_effort: ThinkingEffort = "medium",
     max_output_tokens: int | None = None,
+    usage: dict[str, Any] | None = None,
 ) -> tuple[int, str]:
     """Call an LLM for single-step retrosynthesis.
 
@@ -167,6 +170,10 @@ def call_LLM(
         Provider reasoning effort when supported.
     max_output_tokens : int, optional
         Output token override. Defaults to the selected prompt configuration.
+    usage : dict, optional
+        When given, updated in place with the call's token counts
+        (``input_tokens``, ``output_tokens``, ``reasoning_tokens``,
+        ``reasoning_chars``) and ``stop_reason``. The return value is unchanged.
 
     Returns
     -------
@@ -196,6 +203,9 @@ def call_LLM(
         max_output_tokens=max_output_tokens,
     )
     response = interface.call(request)
+    if usage is not None:
+        usage.update(response.usage)
+        usage["stop_reason"] = response.stop_reason
     return response.status_code, response.text
 
 
@@ -600,7 +610,9 @@ def llm_pipeline(
         When given, one dict is appended per attempt with ``attempt``,
         ``temperature``, ``model``, ``status`` (the outcome of that attempt: the
         failing status, 204 if every pathway was filtered out, else 200) and ``raw`` (the response
-        text, ``None`` if the call produced none). The return value is unchanged.
+        text, ``None`` if the call produced none), plus ``stop_reason``, the token
+        counts of :func:`~chemberta4.evaluation.backends.base.usage_fields` and a
+        UTC ``timestamp``. The return value is unchanged.
 
     Returns
     -------
@@ -648,6 +660,9 @@ def llm_pipeline(
             "model": current_model,
             "status": status,
             "raw": response_text,
+            "stop_reason": response.stop_reason,
+            **usage_fields(response.usage),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
         if trace is not None:
             trace.append(entry)

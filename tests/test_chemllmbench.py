@@ -287,6 +287,8 @@ def test_parse_failure_is_kept_and_counted(tmp_path) -> None:
 
     rec = run.generate_one(Empty(), request, run_id="t")
     assert rec["status"] == "truncated" and rec["parsed_answer"] == ""
+    assert rec["total_tokens"] == 0 and rec["reasoning_tokens"] is None
+    assert "timestamp" in rec
     (tmp_path / "results.jsonl").write_text(json.dumps(rec) + "\n")
     metrics, _ = run.evaluate_run(tmp_path)
     values = metrics.set_index("metric")["value"]

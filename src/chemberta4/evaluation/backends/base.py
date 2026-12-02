@@ -50,6 +50,40 @@ class Response:
         return self.status == 200
 
 
+def usage_fields(usage: dict[str, Any]) -> dict[str, Any]:
+    """The token-usage fields every stored generation record carries.
+
+    ``total_tokens`` is everything the call consumed: uncached input, cache
+    reads and writes, and output. Reasoning tokens are already inside
+    ``output_tokens`` for every provider here, so they are not added again.
+    ``reasoning_tokens`` stays ``None`` when the provider does not report it
+    (Anthropic, many vLLM versions); ``reasoning_chars`` is the fallback.
+
+    Examples
+    --------
+    >>> f = usage_fields({"input_tokens": 100, "cache_read_tokens": 900,
+    ...                   "output_tokens": 50, "reasoning_tokens": 30})
+    >>> f["total_tokens"], f["reasoning_tokens"], f["cost_usd"]
+    (1050, 30, None)
+    >>> usage_fields({})["total_tokens"], usage_fields({})["reasoning_tokens"]
+    (0, None)
+    """
+    counts = {
+        key: usage.get(key) or 0
+        for key in ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
+    }
+    return {
+        "input_tokens": counts["input_tokens"],
+        "output_tokens": counts["output_tokens"],
+        "reasoning_tokens": usage.get("reasoning_tokens"),
+        "reasoning_chars": usage.get("reasoning_chars") or 0,
+        "cache_read_tokens": counts["cache_read_tokens"],
+        "cache_write_tokens": counts["cache_write_tokens"],
+        "total_tokens": sum(counts.values()),
+        "cost_usd": usage.get("cost_usd"),
+    }
+
+
 class ModelBackend(ABC):
     """A model that completes chat messages."""
 

@@ -9,7 +9,7 @@ import json
 import re
 import time
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import structlog
@@ -123,6 +123,11 @@ class LLMResponse:
     reasoning_tokens : int or None
         Reasoning token count from the usage block, or ``None`` when the
         server does not report one.
+    usage : dict
+        ``input_tokens``, ``output_tokens``, ``reasoning_tokens`` and
+        ``reasoning_chars`` for a successful call; empty when the call failed.
+    stop_reason : str or None
+        The provider's ``finish_reason`` (``stop``, ``length``, ...).
 
     Examples
     --------
@@ -135,6 +140,8 @@ class LLMResponse:
     text: str
     reasoning: str = ""
     reasoning_tokens: int | None = None
+    usage: dict[str, Any] = field(default_factory=dict)
+    stop_reason: str | None = None
 
 
 def build_addon_prompt(molecule: str) -> str:
@@ -355,11 +362,20 @@ class LLMInterface(ABC):
                         ),
                         reasoning_tokens=reasoning_token_count(response),
                     )
+                usage = getattr(response, "usage", None)
+                reasoning_tokens = reasoning_token_count(response)
                 return LLMResponse(
                     status_code=200,
                     text=response_text,
                     reasoning=reasoning,
-                    reasoning_tokens=reasoning_token_count(response),
+                    reasoning_tokens=reasoning_tokens,
+                    usage={
+                        "input_tokens": getattr(usage, "prompt_tokens", 0) or 0,
+                        "output_tokens": getattr(usage, "completion_tokens", 0) or 0,
+                        "reasoning_tokens": reasoning_tokens,
+                        "reasoning_chars": len(reasoning or ""),
+                    },
+                    stop_reason=finish_reason,
                 )
             except Exception as exc:
                 last_error = str(exc)

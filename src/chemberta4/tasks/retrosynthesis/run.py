@@ -33,7 +33,10 @@ Generation is resumable; see :mod:`chemberta4.evaluation.runner`.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
+
+from chemberta4.evaluation.backends.base import usage_fields
 
 ETHER0_RETRO_PROMPT = (
     "Suggest a commercially feasible one-step route to synthesize {smiles}. "
@@ -91,12 +94,19 @@ def generate_one(
     structlog; a ``--help`` or a data-preparation run should not pay for that.
     ``top_k`` caps the proposals in ``autosolve`` mode only.
 
-    ``raw`` records carry ``raw`` (the response text). ``pipeline`` and ``autosolve``
-    records carry the parsed ``proposals`` plus, for tracing:
+    Every record carries a UTC ``timestamp`` and the token counts of
+    :func:`~chemberta4.evaluation.backends.base.usage_fields` (``input_tokens``,
+    ``output_tokens``, ``reasoning_tokens``, ``total_tokens``, ...). In ``pipeline``
+    and ``autosolve`` they are summed over all attempts (:func:`sum_usage`).
+
+    ``raw`` records carry ``raw`` (the response text) and ``stop_reason``.
+    ``pipeline`` and ``autosolve`` records carry the parsed ``proposals`` plus, for
+    tracing:
 
     ``attempts``
         One entry per ``llm_pipeline`` try (``attempt``, ``temperature``, ``model``,
-        ``status``, ``raw``), including the failed retries.
+        ``status``, ``raw``, ``stop_reason``, token counts, ``timestamp``), including
+        the failed retries.
     ``explanations``, ``confidence``
         As ``llm_pipeline`` returned them, aligned with its pathways.
     ``llm_pathways`` (``autosolve`` only)
@@ -126,6 +136,7 @@ def generate_one(
 
     if mode == "raw":
         # Temperature 1.0 is DeepRetro's own setting for this evaluation.
+        usage: dict[str, Any] = {}
         status, text = call_LLM(
             smiles,
             model=model,
@@ -134,8 +145,16 @@ def generate_one(
             enable_thinking=thinking,
             thinking_effort=thinking_effort,
             max_output_tokens=max_output_tokens,
+            usage=usage,
         )
-        return {**record, "call_status": status, "raw": text}
+        return {
+            **record,
+            "call_status": status,
+            "raw": text,
+            "stop_reason": usage.get("stop_reason"),
+            **usage_fields(usage),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
 
     if mode == "autosolve":
         from chemberta4.deepretro.utils_molecule import canonicalize
@@ -181,6 +200,8 @@ def generate_one(
             "llm_pathways": llm_pathways,
             "explanations": explanations,
             "confidence": confidence,
+            **sum_usage(attempts),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
     attempts = []
@@ -202,7 +223,36 @@ def generate_one(
         "attempts": attempts,
         "explanations": explanations,
         "confidence": confidence,
+        **sum_usage(attempts),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
+
+
+def sum_usage(attempts: list[dict[str, Any]]) -> dict[str, Any]:
+    """Token counts for a molecule: the sum over its ``llm_pipeline`` attempts.
+
+    ``reasoning_tokens`` is ``None`` unless some attempt reported it, so a
+    server that never reports reasoning is not shown as reasoning 0 tokens.
+
+    Examples
+    --------
+    >>> s = sum_usage([{"input_tokens": 10, "output_tokens": 5, "reasoning_tokens": None},
+    ...                {"input_tokens": 10, "output_tokens": 7, "reasoning_tokens": 3}])
+    >>> s["input_tokens"], s["output_tokens"], s["total_tokens"], s["reasoning_tokens"]
+    (20, 12, 32, 3)
+    >>> sum_usage([{"status": 200}])["reasoning_tokens"] is None
+    True
+    """
+    totals: dict[str, Any] = {
+        key: sum(a.get(key) or 0 for a in attempts)
+        for key in (
+            "input_tokens", "output_tokens", "reasoning_chars",
+            "cache_read_tokens", "cache_write_tokens",
+        )
+    }
+    reported = [a["reasoning_tokens"] for a in attempts if a.get("reasoning_tokens") is not None]
+    totals["reasoning_tokens"] = sum(reported) if reported else None
+    return usage_fields(totals)
 
 
 def raw_messages(row: Any, *, model: str, prompt: str = "deepretro") -> list[dict[str, Any]]:
@@ -236,7 +286,6 @@ def raw_record(
     ``stability_check`` and ``hallucination_check`` are recorded as configured;
     ``raw`` mode applies neither.
     """
-    usage = response.usage
     return {
         "mol_no": mol_no,
         "model_id": model,
@@ -253,11 +302,8 @@ def raw_record(
         "raw": response.text,
         "reasoning": response.reasoning,
         "stop_reason": response.stop_reason or None,
-        "input_tokens": usage.get("input_tokens", 0),
-        "output_tokens": usage.get("output_tokens", 0),
-        "cache_read_tokens": usage.get("cache_read_tokens", 0),
-        "cache_write_tokens": usage.get("cache_write_tokens", 0),
-        "cost_usd": usage.get("cost_usd"),
+        **usage_fields(response.usage),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
