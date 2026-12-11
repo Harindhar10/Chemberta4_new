@@ -17,9 +17,9 @@ separates it, which matters because a greedy JSON regex would otherwise match
 braces inside the trace.
 
 The litellm parameters, including vLLM's ``chat_template_kwargs`` and the
-Qwen3.8 ``reasoning_effort`` mapping, come from the copied
-:func:`build_completion_params` so a vLLM run is set up exactly as DeepRetro
-sets it up.
+model's recommended sampling from :mod:`chemberta4.model_profiles`, come from
+the copied :func:`build_completion_params`, so a vLLM run is set up exactly as
+a retrosynthesis run is.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ from chemberta4.evaluation.thinking import split_thinking
 from chemberta4.deepretro.llm_helpers import build_completion_params
 from chemberta4.deepretro.llm_interface import reasoning_token_count
 from chemberta4.deepretro.llm_trace import reasoning_text
+from chemberta4.model_profiles import Sampling
 
 DEFAULT_API_BASE = "http://localhost:8000/v1"
 
@@ -48,9 +49,11 @@ class VLLMServerBackend(ModelBackend):
     Parameters
     ----------
     model:
-        litellm model id, e.g. ``hosted_vllm/Qwen/Qwen3-8B``.
-    temperature:
-        Default sampling temperature. 0.0 for scored evaluations.
+        litellm model id, e.g. ``hosted_vllm/Qwen/Qwen3.8-27B``; it needs an entry in
+        :data:`chemberta4.model_profiles.PROFILES`.
+    sampling:
+        Sampling given on the command line; each set field wins over the
+        model's recommended value in :data:`chemberta4.model_profiles.PROFILES`.
     max_output_tokens:
         Default output cap. Thinking runs need far more; the task sets it.
     enable_thinking, thinking_effort:
@@ -67,16 +70,16 @@ class VLLMServerBackend(ModelBackend):
         self,
         model: str,
         *,
-        temperature: float = 0.0,
+        sampling: Sampling | None = None,
         max_output_tokens: int = 1024,
         enable_thinking: bool = False,
-        thinking_effort: str = "medium",
+        thinking_effort: str | None = None,
         max_retries: int = 3,
         retry_wait_s: float = 2.0,
         metadata: dict[str, Any] | None = None,
     ) -> None:
         self.model = model
-        self.temperature = temperature
+        self.sampling = sampling
         self.max_output_tokens = max_output_tokens
         self.enable_thinking = enable_thinking
         self.thinking_effort = thinking_effort
@@ -96,7 +99,7 @@ class VLLMServerBackend(ModelBackend):
             model=self.model,
             messages=messages,
             max_completion_tokens=overrides.pop("max_output_tokens", self.max_output_tokens),
-            temperature=overrides.pop("temperature", self.temperature),
+            sampling=self.sampling,
             enable_thinking=overrides.pop("enable_thinking", self.enable_thinking),
             thinking_effort=overrides.pop("thinking_effort", self.thinking_effort),
             metadata={**self.metadata, **overrides.pop("metadata", {})},

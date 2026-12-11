@@ -156,7 +156,7 @@ MoleculeNet writes to `data/processed/`, which is gitignored.
 ### 3. Start the model server
 
 ```sh
-vllm serve Qwen/Qwen3-8B --dtype bfloat16 --max-model-len 17408 \
+vllm serve Qwen/Qwen3.8-27B --dtype bfloat16 --max-model-len 17408 \
     --enable-prefix-caching
 
 export HOSTED_VLLM_API_BASE=http://localhost:8000/v1
@@ -167,15 +167,15 @@ export HOSTED_VLLM_API_BASE=http://localhost:8000/v1
 ```sh
 # MoleculeNet: 50 molecules per dataset, zero- and 5-shot, one seed
 python scripts/evaluate.py --task moleculenet \
-    --model hosted_vllm/Qwen/Qwen3-8B --shots 0,5 --seeds 0 --limit 50
+    --model hosted_vllm/Qwen/Qwen3.8-27B --shots 0,5 --seeds 0 --limit 50
 
 # Retrosynthesis: 10 molecules, raw mode
 python scripts/evaluate.py --task retrosynthesis \
-    --model hosted_vllm/Qwen/Qwen3-8B --mode raw --limit 10
+    --model hosted_vllm/Qwen/Qwen3.8-27B --mode raw --limit 10
 
 # ChemLLMBench: every task, zero- and 10-shot, random examples
 python scripts/evaluate.py --task chemllmbench \
-    --model hosted_vllm/Qwen/Qwen3-8B --shots 0,10 --strategy random
+    --model hosted_vllm/Qwen/Qwen3.8-27B --shots 0,10 --strategy random
 ```
 
 ### 5. Read the results
@@ -203,9 +203,9 @@ Each run writes to `outputs/<task>/<run>/`:
 | `--strategy random\|scaffold` | ChemLLMBench: how few-shot examples are chosen. |
 | `--mode raw\|pipeline\|autosolve` | Retrosynthesis: how answers are produced (see below). |
 | `--prompt deepretro\|ether0` | Retrosynthesis: which prompt to use. |
-| `--thinking` | Turn on reasoning for thinking models. |
+| `--thinking --thinking-effort E` | Turn on reasoning; the effort is required and must be one the model documents (see [Per-model settings](#per-model-settings)). |
 | `--workers N` | Number of requests sent at once (vLLM batches them). |
-| `--temperature T` | Override the sampling temperature (see [Claude and GPT](#claude-and-gpt)). |
+| `--temperature`, `--top-p`, `--top-k`, `--min-p`, `--presence-penalty` | Override one of the model's recommended sampling values (see [Per-model settings](#per-model-settings)). |
 | `--realtime` | Claude/GPT: call the API directly instead of the Batch API. |
 | `--no-wait` | Claude/GPT: submit batches and exit; re-run the same command to collect. |
 | `--yes` / `--max-cost N` | Claude/GPT: skip the cost confirmation / refuse above $N. |
@@ -233,20 +233,41 @@ Run `python scripts/evaluate.py --help` for every option.
   any group the checkpoint already completes. The checkpoint stays what resume and
   scoring read.
 
+### Per-model settings
+
+Every model has an entry in `src/chemberta4/model_profiles.py`, checked against its
+vendor's documentation (each entry names the page). It holds the effort levels the model
+accepts, how thinking is turned off, whether sampling parameters may be sent, and the
+recommended sampling with thinking on and off. Every task reads it.
+
+- **A model must have an entry.** Add one before evaluating a new model; an unknown
+  model is refused before anything is sent.
+- **Effort is required with `--thinking`, in the vendor's spelling.** There is no
+  default and no mapping between scales: Qwen3.8 takes `low|medium|xhigh`,
+  DeepSeek-V4-Flash-0731 `low|high|max`, gpt-6-luna and Claude 5.5
+  `low|medium|high|xhigh|max`. A model without a thinking mode (Olmo 3 7B Instruct)
+  refuses `--thinking`.
+- **Sampling: command line, then the table, then the task.** Each sampling flag overrides
+  that one field; unset fields take the model's recommended value for the thinking mode.
+  Retrosynthesis `pipeline`/`autosolve` keep DeepRetro's per-attempt temperature schedule
+  unless `--temperature` is given. Models that reject sampling parameters (gpt-6-luna,
+  Claude) get none, and refuse the flags.
+- `run_config.json` records the sampling that was sent.
+
 ### Thinking models
 
 ```sh
-vllm serve Qwen/Qwen3-8B --reasoning-parser qwen3 --max-model-len 32768
+vllm serve Qwen/Qwen3.8-27B --reasoning-parser qwen3 --max-model-len 32768
 
-python scripts/evaluate.py --task moleculenet --model hosted_vllm/Qwen/Qwen3-8B \
+python scripts/evaluate.py --task moleculenet --model hosted_vllm/Qwen/Qwen3.8-27B \
     --thinking --thinking-effort medium --max-output-tokens 16384
 ```
 
 - With `--reasoning-parser`, vLLM returns the reasoning in its own field. Without it, the
   reasoning is split off the inline `<think>` block. This matters because otherwise the
   answer parser could match braces inside the reasoning.
-- Each `--thinking-effort` level (`low`, `medium`, `high`, `max`) writes to its own run
-  directory, so levels never share a checkpoint.
+- Each `--thinking-effort` level writes to its own run directory, so levels never share a
+  checkpoint.
 - If the reasoning uses up the whole token budget, there is no answer. Those records are
   marked `truncated`, not `parse_error`, so you can tell the two apart in the summary.
 
@@ -276,11 +297,9 @@ Example configs are in `configs/evaluation/closed_source/`.
   litellm's price list) and asks to confirm. `--yes` skips the question; `--max-cost N`
   refuses to send above $N. Every record stores its tokens (uncached input, cache reads,
   cache writes, output) and `cost_usd`.
-- **Settings are sent as given, never substituted.** `--thinking` off is sent as
-  thinking off, and a temperature is sent only if you set `--temperature`. A model that
-  can't honor a setting rejects the request with an error instead of running under other
-  settings. For example, current Claude models reject any temperature, and some can't turn
-  thinking off. Rejected batch requests are not billed.
+- **Settings come from the model's entry, never substituted.** `--thinking` off is sent
+  as thinking off (`reasoning_effort: "none"` for gpt-6-luna), and no sampling parameter
+  is sent to gpt-6-luna or Claude 5.5. See [Per-model settings](#per-model-settings).
 - **Retrosynthesis:** `raw` mode is batched. `pipeline` and `autosolve` ask follow-up
   questions that depend on the previous answer, so they run in real time through
   DeepRetro's own litellm path (which caches Claude prompts too).
@@ -369,7 +388,7 @@ python scripts/evaluate.py --task moleculenet \
 ```sh
 export HF_TOKEN=hf_...          # a write token
 
-python scripts/evaluate.py --task moleculenet --model hosted_vllm/Qwen/Qwen3-8B \
+python scripts/evaluate.py --task moleculenet --model hosted_vllm/Qwen/Qwen3.8-27B \
     --shots 0,5 --limit 50 --hf-repo harindhar10/chemberta4-evals
 ```
 

@@ -69,13 +69,14 @@ Files not listed here (`llm_trace.py`, `utils_molecule.py`, `vllm_metrics.py`,
 | `04985f5` | `llm_helpers.py` | OpenAI `reasoning_effort` is exempt from `drop_params` via `allowed_openai_params` |
 | (uncommitted) | `prompts.py` | new `USER_PROMPT_OPENAI_NO_PREAMBLE`; `USER_PROMPT_OPENAI` itself is unchanged |
 | (uncommitted) | `llm_interface.py` | OpenAI uses `USER_PROMPT_OPENAI_NO_PREAMBLE`; the 7-ring addon goes in the user message only |
+| (uncommitted) | `llm_helpers.py`, `llm_interface.py`, `llm.py` | thinking and sampling come from `chemberta4.model_profiles`; replaces edits 3 and 4 |
 
 1. **Per-attempt trace (`062ed83`).** `llm_pipeline(..., trace=None)` appends one
    dict per attempt, with `attempt`, `temperature`, `model`, `status` and `raw`
    (the response text, `None` if there was none). `status` is the failing status,
    204 if the response parsed but every pathway was filtered out, else 200. The
    return value is unchanged. The logged `temperature` is the one the retry loop
-   requested, not necessarily the one sent: see edit 3.
+   requested, not necessarily the one sent: see edit 8.
 2. **`thinking_effort` forwarded (`2691b3a`).** Upstream `llm_pipeline` has no
    `thinking_effort` parameter, so the effort always fell back to the request
    default (`"medium"`). It is now a parameter (default `"medium"`) passed into
@@ -118,6 +119,27 @@ Files not listed here (`llm_trace.py`, `utils_molecule.py`, `vllm_metrics.py`,
    As a result, OpenAI scores from before and after this edit are not strictly
    comparable. To go back, point the OpenAI entries at `USER_PROMPT_OPENAI` and
    restore `sys_prompt + addon`.
+8. **One table for thinking and sampling (uncommitted).** Edits 3 and 4 guessed
+   from model names. `build_completion_params` now reads the model's entry in
+   `chemberta4.model_profiles.PROFILES`, which every task shares, and raises
+   `ValueError` for a model without one.
+   - Removed: `openai_lowest_reasoning_effort` (now the entry's `off_effort`),
+     `looks_like_anthropic_reasoning_model`, `ModelSelection.supports_reasoning_effort`
+     and `requires_temperature_one` (now `efforts` and `accepts_sampling`),
+     `resolve_output_token_limit` with `MIN_REASONING_OUTPUT_TOKENS` (the 8192 floor
+     silently raised an explicit `--max-output-tokens`), `LOCAL_EFFORT_LEVELS`
+     (effort is sent in the vendor's spelling) and the Qwen3 `LOCAL_THINKING_*`
+     sampling, which every local model used to get.
+   - `thinking_effort` has no default anywhere: thinking without one raises.
+     `LLMRequest`, `call_LLM` and `llm_pipeline` default `thinking_effort` and
+     `temperature` to `None`.
+   - `build_completion_params`, `LLMRequest`, `call_LLM` and `llm_pipeline` take
+     `sampling` (the command-line values). Precedence per field: `sampling`, then the
+     caller's `temperature` (DeepRetro's retry schedule), then the table. In
+     `llm_pipeline` a set `sampling.temperature` replaces the schedule, and the trace
+     logs it.
+   - Models whose entry has `accepts_sampling=False` (gpt-6-luna, Claude 5.5) get no
+     temperature at all. Edit 3 sent them `temperature=1`.
 
 ## Re-syncing
 

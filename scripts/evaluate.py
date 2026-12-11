@@ -3,7 +3,7 @@
 
 Start the server first, in its own environment::
 
-    vllm serve Qwen/Qwen3-8B --dtype bfloat16 --max-model-len 17408 \
+    vllm serve Qwen/Qwen3.8-27B --dtype bfloat16 --max-model-len 17408 \
         --enable-prefix-caching [--reasoning-parser qwen3]
 
 then point this at it::
@@ -11,13 +11,13 @@ then point this at it::
     export HOSTED_VLLM_API_BASE=http://localhost:8000/v1
 
     python scripts/evaluate.py --task moleculenet \
-        --model hosted_vllm/Qwen/Qwen3-8B --shots 0,5 --seeds 0 --limit 50
+        --model hosted_vllm/Qwen/Qwen3.8-27B --shots 0,5 --seeds 0 --limit 50
 
     python scripts/evaluate.py --task retrosynthesis \
-        --model hosted_vllm/Qwen/Qwen3-8B --mode raw --limit 10
+        --model hosted_vllm/Qwen/Qwen3.8-27B --mode raw --limit 10
 
     python scripts/evaluate.py --task chemllmbench \
-        --model hosted_vllm/Qwen/Qwen3-8B --subtasks property_prediction --shots 0,10
+        --model hosted_vllm/Qwen/Qwen3.8-27B --subtasks property_prediction --shots 0,10
 
 Claude and GPT need no server; the model id names the provider and the key
 comes from $ANTHROPIC_API_KEY / $OPENAI_API_KEY. Requests go through the Batch
@@ -51,6 +51,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path[:] = [p for p in sys.path if Path(p or ".").resolve() != Path(__file__).resolve().parent]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
+from chemberta4.model_profiles import Sampling, effort_choices, resolve_effort  # noqa: E402
+
 
 def load_config(path: str | None) -> dict:
     """Read a YAML config, or return an empty dict when none was given."""
@@ -80,10 +82,10 @@ def build_parser() -> argparse.ArgumentParser:
     gen.add_argument("--thinking", action=argparse.BooleanOptionalAction, default=None)
     gen.add_argument(
         "--thinking-effort",
-        choices=["low", "medium", "high", "max"],
+        choices=effort_choices(),
         default=None,
-        help="reasoning_effort sent with --thinking; high and max both map to "
-        "Qwen3.8's xhigh, its most verbose level",
+        help="required with --thinking; each model accepts the levels its vendor "
+        "documents (see chemberta4/model_profiles.py)",
     )
     gen.add_argument(
         "--max-output-tokens",
@@ -95,12 +97,21 @@ def build_parser() -> argparse.ArgumentParser:
         "--workers", type=int, default=None, help="concurrent requests; vLLM batches them"
     )
     gen.add_argument("--limit", type=int, default=None)
+    # Sampling: unset flags take the model's recommended value for the thinking
+    # mode from chemberta4/model_profiles.py; a set flag always wins. Models that
+    # reject sampling parameters (gpt-6-luna, Claude) refuse these flags.
     gen.add_argument(
         "--temperature",
         type=float,
         default=None,
-        help="default: 0 for vLLM on MoleculeNet/ChemLLMBench; for Claude/GPT none is "
-        "sent unless set (current Claude and GPT reasoning models reject one)",
+        help="default: the model's recommended value; retrosynthesis pipeline/"
+        "autosolve use DeepRetro's per-attempt schedule unless this is set",
+    )
+    gen.add_argument("--top-p", type=float, default=None, help="default: the model's")
+    gen.add_argument("--top-k", type=int, default=None, help="default: the model's")
+    gen.add_argument("--min-p", type=float, default=None, help="default: the model's")
+    gen.add_argument(
+        "--presence-penalty", type=float, default=None, help="default: the model's"
     )
 
     closed = p.add_argument_group("Claude / GPT (anthropic/... and openai/... models)")
@@ -211,7 +222,7 @@ def resolve(args: argparse.Namespace, config: dict) -> argparse.Namespace:
     """Fill unset flags from the config file, then from the built-in defaults."""
     defaults = {
         "thinking": False,
-        "thinking_effort": "medium",
+        "thinking_effort": None,
         "workers": 64,
         "split": "test",
         "shots": None,
@@ -230,6 +241,10 @@ def resolve(args: argparse.Namespace, config: dict) -> argparse.Namespace:
         "limit": None,
         "max_output_tokens": None,
         "temperature": None,
+        "top_p": None,
+        "top_k": None,
+        "min_p": None,
+        "presence_penalty": None,
         "realtime": False,
         "no_wait": False,
         "yes": False,
@@ -253,6 +268,21 @@ def resolve(args: argparse.Namespace, config: dict) -> argparse.Namespace:
         sys.exit("--model is required (or set `model:` in --config)")
     if args.model.startswith(("anthropic/", "openai/")) and args.perf:
         sys.exit("--perf reads a vLLM server's /metrics; it does not apply to Claude/GPT")
+    # Checked once against the model's table entry, before any data is loaded
+    # or any request is sent.
+    args.sampling = Sampling(
+        temperature=args.temperature,
+        top_p=args.top_p,
+        top_k=args.top_k,
+        min_p=args.min_p,
+        presence_penalty=args.presence_penalty,
+    )
+    try:
+        args.thinking_effort = resolve_effort(
+            args.model, args.thinking, args.thinking_effort, sampling=args.sampling
+        )
+    except ValueError as exc:
+        sys.exit(str(exc))
     if args.max_output_tokens is None:
         args.max_output_tokens = 16384 if args.thinking else 1024
     if args.out_root is None:

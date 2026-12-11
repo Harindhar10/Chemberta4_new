@@ -5,8 +5,8 @@ a fake provider. What matters here:
 
 - a batch run and a real-time run send the same request body, with the cache
   breakpoint on the shared system prompt (1 h in batch, 5 min in real time);
-- settings are sent as given, never substituted (no temperature unless set,
-  thinking off sent as off);
+- thinking settings come from the model's table entry, never substituted
+  (thinking off sent as off, no temperature to models that reject one);
 - the batch loop never submits a request twice, stores results in the same
   checkpoint, and leaves failures out so a re-run sends them again;
 - ``--no-wait`` submits and returns, and the next run collects.
@@ -22,6 +22,9 @@ from chemberta4.evaluation.backends.base import Response
 from chemberta4.evaluation.backends.closed import AnthropicBackend, OpenAIBackend, provider_of
 from chemberta4.evaluation.batch import load_manifest, run_batch
 from chemberta4.evaluation.runner import load_jsonl
+
+CLAUDE = "anthropic/claude-sonnet-5-5"
+GPT = "openai/gpt-6-luna"
 
 MESSAGES = [
     {"role": "system", "content": "instructions and examples"},
@@ -41,8 +44,8 @@ def test_provider_of() -> None:
 
 @pytest.mark.parametrize("batch, ttl", [(True, "1h"), (False, "5m")])
 def test_anthropic_caches_the_system_prompt(batch: bool, ttl: str) -> None:
-    body = AnthropicBackend("anthropic/claude-x", batch=batch, client=object()).request(MESSAGES)
-    assert body["model"] == "claude-x"
+    body = AnthropicBackend(CLAUDE, batch=batch, client=object()).request(MESSAGES)
+    assert body["model"] == "claude-sonnet-5-5"
     assert body["system"] == [{
         "type": "text",
         "text": "instructions and examples",
@@ -51,39 +54,44 @@ def test_anthropic_caches_the_system_prompt(batch: bool, ttl: str) -> None:
     assert body["messages"] == [MESSAGES[1]], "the system prompt moves to the system field"
 
 
-def test_anthropic_sends_settings_as_given() -> None:
-    off = AnthropicBackend("anthropic/claude-x", client=object()).request(MESSAGES)
+def test_anthropic_thinking_settings_come_from_the_table() -> None:
+    off = AnthropicBackend(CLAUDE, client=object()).request(MESSAGES)
     assert off["thinking"] == {"type": "disabled"}
     assert "temperature" not in off and "output_config" not in off
 
     on = AnthropicBackend(
-        "anthropic/claude-x", enable_thinking=True, thinking_effort="high",
-        temperature=1.0, client=object(),
+        CLAUDE, enable_thinking=True, thinking_effort="max", client=object()
     ).request(MESSAGES)
     assert on["thinking"]["type"] == "adaptive"
-    assert on["output_config"] == {"effort": "high"}
-    assert on["temperature"] == 1.0
+    assert on["output_config"] == {"effort": "max"}
+    assert "temperature" not in on, "Claude rejects a temperature"
 
 
 def test_openai_reasoning_controls() -> None:
-    reasoning = OpenAIBackend("openai/gpt-5.1", client=object()).request(MESSAGES)
-    assert reasoning["reasoning_effort"] == "none"
-    assert "temperature" not in reasoning
+    off = OpenAIBackend(GPT, client=object()).request(MESSAGES)
+    assert off["reasoning_effort"] == "none"
+    assert "temperature" not in off
 
-    plain = OpenAIBackend("openai/gpt-4.1", client=object()).request(MESSAGES)
-    assert "reasoning_effort" not in plain
+    for effort in ("low", "xhigh", "max"):
+        on = OpenAIBackend(
+            GPT, enable_thinking=True, thinking_effort=effort, client=object()
+        ).request(MESSAGES)
+        assert on["reasoning_effort"] == effort
 
-    thinking = OpenAIBackend(
-        "openai/gpt-5.1", enable_thinking=True, thinking_effort="low", client=object()
-    ).request(MESSAGES)
-    assert thinking["reasoning_effort"] == "low"
 
-    with pytest.raises(ValueError, match="max"):
-        OpenAIBackend("openai/gpt-5.1", enable_thinking=True, thinking_effort="max")
+def test_closed_backends_refuse_what_the_table_does_not_allow() -> None:
+    from chemberta4.model_profiles import Sampling
+
+    with pytest.raises(ValueError, match="no profile"):
+        OpenAIBackend("openai/gpt-4.1", client=object()).request(MESSAGES)
+    with pytest.raises(ValueError, match="needs --thinking-effort"):
+        AnthropicBackend(CLAUDE, enable_thinking=True, client=object()).request(MESSAGES)
+    with pytest.raises(ValueError, match="rejects sampling"):
+        OpenAIBackend(GPT, sampling=Sampling(temperature=0.0), client=object()).request(MESSAGES)
 
 
 def test_openai_cache_key_follows_the_system_prompt() -> None:
-    backend = OpenAIBackend("openai/gpt-4.1", client=object())
+    backend = OpenAIBackend(GPT, client=object())
     other_user = [MESSAGES[0], {"role": "user", "content": "SMILES: CCN"}]
     other_system = [{"role": "system", "content": "different"}, MESSAGES[1]]
     key = backend.request(MESSAGES)["prompt_cache_key"]
@@ -92,8 +100,8 @@ def test_openai_cache_key_follows_the_system_prompt() -> None:
 
 
 def test_batch_and_realtime_send_the_same_body_apart_from_cache_ttl() -> None:
-    batch = AnthropicBackend("anthropic/claude-x", batch=True, client=object()).request(MESSAGES)
-    live = AnthropicBackend("anthropic/claude-x", batch=False, client=object()).request(MESSAGES)
+    batch = AnthropicBackend(CLAUDE, batch=True, client=object()).request(MESSAGES)
+    live = AnthropicBackend(CLAUDE, batch=False, client=object()).request(MESSAGES)
     batch["system"][0]["cache_control"].pop("ttl")
     live["system"][0]["cache_control"].pop("ttl")
     assert batch == live
@@ -143,7 +151,7 @@ def test_anthropic_generate_parses_text_and_usage() -> None:
         "usage": {"input_tokens": 12, "cache_read_input_tokens": 1500,
                   "cache_creation_input_tokens": 0, "output_tokens": 8},
     })
-    backend = AnthropicBackend("anthropic/claude-x", client=client)
+    backend = AnthropicBackend(CLAUDE, client=client)
     response = backend.generate(MESSAGES, metadata={"ignored": True})
     assert response.ok and response.text == '{"t1": 0.7}'
     assert response.usage["cache_read_tokens"] == 1500
@@ -151,7 +159,7 @@ def test_anthropic_generate_parses_text_and_usage() -> None:
 
 
 def test_anthropic_generate_reports_an_api_error_without_raising() -> None:
-    backend = AnthropicBackend("anthropic/claude-x", client=FakeAnthropic(RuntimeError("400")))
+    backend = AnthropicBackend(CLAUDE, client=FakeAnthropic(RuntimeError("400")))
     response = backend.generate(MESSAGES)
     assert not response.ok and "400" in response.text
 

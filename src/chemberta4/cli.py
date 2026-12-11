@@ -24,6 +24,7 @@ from chemberta4.evaluation import batch, hub, pricing, reporting, runner
 from chemberta4.evaluation.backends.base import ModelBackend
 from chemberta4.evaluation.backends.closed import make_closed_backend, provider_of
 from chemberta4.evaluation.backends.vllm_server import VLLMServerBackend, api_base
+from chemberta4.model_profiles import profile_for, resolve_sampling
 
 
 def is_closed(args: Namespace) -> bool:
@@ -31,39 +32,38 @@ def is_closed(args: Namespace) -> bool:
     return provider_of(args.model) is not None
 
 
-def make_backend(args: Namespace, *, temperature: float = 0.0) -> ModelBackend:
+def make_backend(args: Namespace) -> ModelBackend:
     """A backend configured from the parsed arguments.
 
-    ``temperature`` is the task's default for a vLLM model; ``--temperature``
-    overrides it. A closed model gets ``--temperature`` only, and none when it
-    is unset, since current Claude and GPT reasoning models reject one.
+    Sampling is the command-line values over the model's recommended ones
+    (:mod:`chemberta4.model_profiles`), sent only to models that accept it.
     """
     if is_closed(args):
-        try:
-            return make_closed_backend(
-                args.model,
-                temperature=args.temperature,
-                max_output_tokens=args.max_output_tokens,
-                enable_thinking=args.thinking,
-                thinking_effort=args.thinking_effort,
-                batch=not args.realtime,
-            )
-        except ValueError as exc:
-            raise SystemExit(str(exc))
+        return make_closed_backend(
+            args.model,
+            sampling=args.sampling,
+            max_output_tokens=args.max_output_tokens,
+            enable_thinking=args.thinking,
+            thinking_effort=args.thinking_effort,
+            batch=not args.realtime,
+        )
     return VLLMServerBackend(
         args.model,
-        temperature=temperature if args.temperature is None else args.temperature,
+        sampling=args.sampling,
         max_output_tokens=args.max_output_tokens,
         enable_thinking=args.thinking,
         thinking_effort=args.thinking_effort,
     )
 
 
-def temperature_used(args: Namespace, default: Any) -> Any:
-    """The temperature a run sent, for ``run_config.json``."""
-    if args.temperature is not None:
-        return args.temperature
-    return "provider default" if is_closed(args) else default
+def sampling_sent(args: Namespace) -> dict[str, Any]:
+    """The sampling parameters a run sends, for ``run_config.json``.
+
+    Empty for a model that accepts none (gpt-6-luna, Claude).
+    """
+    if not profile_for(args.model).accepts_sampling:
+        return {}
+    return resolve_sampling(args.model, args.thinking, args.sampling).as_dict()
 
 
 def announce(args: Namespace, run_dir: Path, n_total: int) -> None:
@@ -76,6 +76,7 @@ def announce(args: Namespace, run_dir: Path, n_total: int) -> None:
     else:
         print(f"server      : {api_base()}")
     print(f"thinking    : {args.thinking}" + (f" ({args.thinking_effort})" if args.thinking else ""))
+    print(f"sampling    : {sampling_sent(args) or 'none sent'}")
     print(f"max tokens  : {args.max_output_tokens}")
     print(f"workers     : {args.workers}")
     print(f"items       : {n_total}")
@@ -108,6 +109,7 @@ def run_config(args: Namespace, run_dir: Path, **task_fields: Any) -> dict[str, 
         **task_fields,
         "thinking": args.thinking,
         "thinking_effort": args.thinking_effort if args.thinking else None,
+        "sampling": sampling_sent(args),
         "max_output_tokens": args.max_output_tokens,
         "workers": args.workers,
         "limit": args.limit,
@@ -309,7 +311,7 @@ def run_moleculenet(args: Namespace) -> None:
         run_dir, requests, group_of=group_of, item_key=task.resume_key, key_of=task.record_key
     )
 
-    backend = make_backend(args, temperature=0.0)
+    backend = make_backend(args)
     perf_data = None
     with perf_mod.perf_window(args.perf) as perf:
         counts = generate_items(
@@ -356,7 +358,6 @@ def run_moleculenet(args: Namespace) -> None:
     config = run_config(
         args,
         run_dir,
-        temperature=temperature_used(args, 0.0),
         datasets=datasets,
         shots=shots,
         seeds=seeds,
@@ -425,7 +426,7 @@ def run_chemllmbench(args: Namespace) -> None:
         run_dir, requests, group_of=group_of, item_key=task.resume_key, key_of=task.record_key
     )
 
-    backend = make_backend(args, temperature=0.0)
+    backend = make_backend(args)
     perf_data = None
     with perf_mod.perf_window(args.perf) as perf:
         counts = generate_items(
@@ -471,7 +472,6 @@ def run_chemllmbench(args: Namespace) -> None:
     config = run_config(
         args,
         run_dir,
-        temperature=temperature_used(args, 0.0),
         subtasks=tasks,
         shots=shots,
         strategy=args.strategy,
@@ -675,6 +675,7 @@ def run_retrosynthesis(args: Namespace) -> None:
                     stability_check=args.stability_check,
                     hallucination_check=args.hallucination_check,
                     top_k=args.top_k,
+                    sampling=args.sampling,
                 ),
                 out_path=jsonl,
                 workers=args.workers,
@@ -748,13 +749,13 @@ def run_retrosynthesis(args: Namespace) -> None:
     config = run_config(
         args,
         run_dir,
-        # Raw mode samples at DeepRetro's 1.0 (a closed model: what was sent,
-        # where the provider default is also 1.0); the pipeline raises the
-        # temperature on each retry.
-        temperature=(
-            (temperature_used(args, 1.0) if is_closed(args) else 1.0)
-            if args.mode == "raw"
-            else "pipeline schedule"
+        # pipeline/autosolve raise the temperature on each retry unless
+        # --temperature fixes it; "sampling" then shows the table's value,
+        # which is not what was sent.
+        **(
+            {"temperature": "pipeline schedule"}
+            if args.mode != "raw" and args.temperature is None and sampling_sent(args)
+            else {}
         ),
         mode=args.mode,
         prompt=args.prompt,

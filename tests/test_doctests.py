@@ -16,6 +16,7 @@ import importlib
 import pytest
 
 MODULES = [
+    "chemberta4.model_profiles",
     "chemberta4.evaluation.thinking",
     "chemberta4.evaluation.hub",
     "chemberta4.evaluation.pricing",

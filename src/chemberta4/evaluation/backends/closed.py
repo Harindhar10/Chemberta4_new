@@ -10,11 +10,11 @@ real-time run send the same request body. Responses are parsed from plain
 dicts (the SDK object's ``to_dict()``, or a batch result line), which is what
 the tests feed in.
 
-Settings are sent as given and never quietly substituted: thinking off is sent
-as "off", a temperature is sent only when one was set. A model that cannot
-honor a setting rejects the request, and the run reports that error instead of
-producing results under different settings. Rejected batch requests are not
-billed.
+Thinking and sampling settings come from the model's entry in
+:data:`chemberta4.model_profiles.PROFILES`, and are never quietly substituted:
+thinking off is sent as "off", and sampling parameters are sent only to a model
+whose entry accepts them. A model without an entry, or an effort it does not
+document, is an error before anything is sent.
 
 Cost savings:
 
@@ -35,6 +35,7 @@ from typing import Any
 
 from chemberta4.evaluation import pricing
 from chemberta4.evaluation.backends.base import ModelBackend, Response
+from chemberta4.model_profiles import Sampling, profile_for, resolve_effort, resolve_sampling
 
 PROVIDERS = ("anthropic", "openai")
 
@@ -64,9 +65,9 @@ class ClosedBackend(ModelBackend):
     ----------
     model:
         ``anthropic/<id>`` or ``openai/<id>``.
-    temperature:
-        Sent only when not ``None``. Current Claude models reject any
-        temperature, and OpenAI reasoning models reject anything but the default.
+    sampling:
+        Sampling given on the command line, over the model's recommended
+        values. Sent only if the model's entry accepts sampling parameters.
     batch:
         Whether requests go through the Batch API. Sets the cache lifetime and
         the 50% discount in the recorded cost.
@@ -80,16 +81,16 @@ class ClosedBackend(ModelBackend):
         self,
         model: str,
         *,
-        temperature: float | None = None,
+        sampling: Sampling | None = None,
         max_output_tokens: int = 1024,
         enable_thinking: bool = False,
-        thinking_effort: str = "medium",
+        thinking_effort: str | None = None,
         batch: bool = False,
         client: Any = None,
     ) -> None:
         self.model = model
         self.name = model.split("/", 1)[1]
-        self.temperature = temperature
+        self.sampling = sampling
         self.max_output_tokens = max_output_tokens
         self.enable_thinking = enable_thinking
         self.thinking_effort = thinking_effort
@@ -113,6 +114,19 @@ class ClosedBackend(ModelBackend):
         except Exception as exc:  # the SDKs raise a tree of API errors
             return Response(text=f"{type(exc).__name__}: {exc}", status=502)
         return self.parse(raw)
+
+    def thinking_settings(self) -> tuple[str | None, dict[str, Any]]:
+        """The effort to send (``None`` with thinking off) and the sampling fields.
+
+        Checked against the model's entry in the table, so an unknown model or
+        an undocumented effort raises ``ValueError`` before anything is sent.
+        """
+        effort = resolve_effort(
+            self.model, self.enable_thinking, self.thinking_effort, sampling=self.sampling
+        )
+        if not profile_for(self.model).accepts_sampling:
+            return effort, {}
+        return effort, resolve_sampling(self.model, self.enable_thinking, self.sampling).as_dict()
 
     def priced(self, usage: dict[str, Any]) -> dict[str, Any]:
         usage["cost_usd"] = pricing.cost(
@@ -152,6 +166,9 @@ class AnthropicBackend(ClosedBackend):
     >>> body = b.request([{"role": "system", "content": "S"}, {"role": "user", "content": "U"}])
     >>> body["system"][0]["cache_control"], body["thinking"], "temperature" in body
     ({'type': 'ephemeral', 'ttl': '1h'}, {'type': 'disabled'}, False)
+    >>> AnthropicBackend("anthropic/claude-sonnet-5-5", enable_thinking=True,
+    ...                  thinking_effort="xhigh", client=object()).request([])["output_config"]
+    {'effort': 'xhigh'}
     """
 
     provider = "anthropic"
@@ -162,6 +179,7 @@ class AnthropicBackend(ClosedBackend):
         return anthropic.Anthropic(max_retries=5)
 
     def request(self, messages: list[dict[str, Any]], **overrides: Any) -> dict[str, Any]:
+        effort, sampling = self.thinking_settings()
         system, chat = split_system(messages)
         body: dict[str, Any] = {
             "model": self.name,
@@ -174,14 +192,12 @@ class AnthropicBackend(ClosedBackend):
                 "text": system,
                 "cache_control": {"type": "ephemeral", "ttl": self.cache_ttl},
             }]
-        if self.enable_thinking:
+        if effort is not None:
             body["thinking"] = {"type": "adaptive", "display": "summarized"}
-            body["output_config"] = {"effort": self.thinking_effort}
+            body["output_config"] = {"effort": effort}
         else:
             body["thinking"] = {"type": "disabled"}
-        temperature = overrides.pop("temperature", self.temperature)
-        if temperature is not None:
-            body["temperature"] = temperature
+        body.update(sampling)
         return body
 
     def create(self, body: dict[str, Any]) -> dict[str, Any]:
@@ -248,24 +264,17 @@ class AnthropicBackend(ClosedBackend):
 class OpenAIBackend(ClosedBackend):
     """GPT through Chat Completions and the Batch API.
 
-    >>> b = OpenAIBackend("openai/gpt-5.1", client=object())
+    >>> b = OpenAIBackend("openai/gpt-6-luna", client=object())
     >>> body = b.request([{"role": "system", "content": "S"}, {"role": "user", "content": "U"}])
     >>> body["reasoning_effort"], body["max_completion_tokens"], len(body["prompt_cache_key"])
     ('none', 1024, 16)
-    >>> "reasoning_effort" in OpenAIBackend("openai/gpt-4.1", client=object()).request(
-    ...     [{"role": "user", "content": "U"}])
-    False
+    >>> OpenAIBackend("openai/gpt-6-luna", enable_thinking=True, thinking_effort="max",
+    ...               client=object()).request([])["reasoning_effort"]
+    'max'
     """
 
     provider = "openai"
     endpoint = "/v1/chat/completions"
-
-    def __init__(self, model: str, **kwargs: Any) -> None:
-        super().__init__(model, **kwargs)
-        if self.enable_thinking and self.thinking_effort == "max":
-            raise ValueError(
-                "OpenAI has no 'max' reasoning effort; use --thinking-effort low, medium or high"
-            )
 
     def make_client(self) -> Any:
         import openai
@@ -273,8 +282,7 @@ class OpenAIBackend(ClosedBackend):
         return openai.OpenAI(max_retries=5)
 
     def request(self, messages: list[dict[str, Any]], **overrides: Any) -> dict[str, Any]:
-        from chemberta4.deepretro.llm_helpers import looks_like_openai_reasoning_model
-
+        effort, sampling = self.thinking_settings()
         system, _ = split_system(messages)
         body: dict[str, Any] = {
             "model": self.name,
@@ -283,13 +291,12 @@ class OpenAIBackend(ClosedBackend):
         }
         if system:
             body["prompt_cache_key"] = hashlib.sha256(system.encode()).hexdigest()[:16]
-        if self.enable_thinking:
-            body["reasoning_effort"] = self.thinking_effort
-        elif looks_like_openai_reasoning_model(self.name):
-            body["reasoning_effort"] = "none"  # rejected by models that always reason
-        temperature = overrides.pop("temperature", self.temperature)
-        if temperature is not None:
-            body["temperature"] = temperature
+        off_effort = profile_for(self.model).off_effort
+        if effort is not None:
+            body["reasoning_effort"] = effort
+        elif off_effort is not None:
+            body["reasoning_effort"] = off_effort
+        body.update(sampling)
         return body
 
     def create(self, body: dict[str, Any]) -> dict[str, Any]:

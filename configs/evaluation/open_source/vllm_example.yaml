@@ -6,12 +6,14 @@
 # The server URL is not here: it comes from HOSTED_VLLM_API_BASE, so the same
 # config works wherever the server happens to be running.
 
-model: hosted_vllm/Qwen/Qwen3-8B
+model: hosted_vllm/Qwen/Qwen3.8-27B
 
-# Generation
+# Generation. The model needs an entry in src/chemberta4/model_profiles.py, which
+# also holds its recommended sampling; a value set here or on the command line wins.
 thinking: false
-thinking_effort: medium      # low | medium | high | max (high and max are Qwen3.8's xhigh)
+# thinking_effort: xhigh     # required with thinking: true; Qwen3.8 takes low | medium | xhigh
 max_output_tokens: 1024      # raise to ~16384 for thinking runs
+# temperature: 0.0           # also top_p, top_k, min_p, presence_penalty
 workers: 64                  # concurrent requests; vLLM batches them server-side
 
 # MoleculeNet

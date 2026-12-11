@@ -19,6 +19,7 @@ from chemberta4.deepretro.llm_helpers import (
     ChatMessage,
     ModelSelection,
     PromptMode,
+    Sampling,
     ThinkingEffort,
     build_completion_params,
     coerce_response_text,
@@ -77,33 +78,37 @@ class LLMRequest:
     model : str
         LiteLLM model identifier, optionally suffixed with ``:adv``.
     temperature : float, optional
-        Sampling temperature.
+        Sampling temperature chosen by the caller (DeepRetro's retry
+        schedule). ``None``: the model's table value.
     messages : list[ChatMessage], optional
         Explicit chat messages. When provided, prompt construction is skipped.
     prompt_mode : {"standard", "advanced"}, optional
         Prompt-mode override.
     enable_thinking : bool, optional
         Whether provider-supported reasoning controls should be sent.
-    thinking_effort : {"low", "medium", "high", "max"}, optional
-        Provider reasoning effort when supported.
+    thinking_effort : {"low", "medium", "high", "xhigh", "max"}, optional
+        Reasoning effort; required with thinking on.
     max_output_tokens : int, optional
         Output token override.
+    sampling : Sampling, optional
+        Command-line sampling; wins over ``temperature`` and the table.
 
     Examples
     --------
-    >>> request = LLMRequest("CCO", "openai/gpt-4o-mini", max_output_tokens=16)
+    >>> request = LLMRequest("CCO", "openai/gpt-6-luna", max_output_tokens=16)
     >>> (request.molecule, request.temperature, request.enable_thinking)
-    ('CCO', 0.0, True)
+    ('CCO', None, True)
     """
 
     molecule: str
     model: str
-    temperature: float = 0.0
+    temperature: float | None = None
     messages: list[ChatMessage] | None = None
     prompt_mode: PromptMode | None = None
     enable_thinking: bool = True
-    thinking_effort: ThinkingEffort = "medium"
+    thinking_effort: ThinkingEffort | None = None
     max_output_tokens: int | None = None
+    sampling: Sampling | None = None
 
 
 @dataclass(frozen=True)
@@ -259,7 +264,8 @@ class LLMInterface(ABC):
 
         Examples
         --------
-        >>> request = LLMRequest("CCO", "openai/gpt-4o-mini", max_output_tokens=16)
+        >>> request = LLMRequest("CCO", "openai/gpt-6-luna", max_output_tokens=16,
+        ...                      enable_thinking=False)
         >>> params = create_llm_interface(request.model).build_completion_params(
         ...     request,
         ...     [{"role": "user", "content": "Reply OK"}],
@@ -276,6 +282,7 @@ class LLMInterface(ABC):
             temperature=request.temperature,
             enable_thinking=request.enable_thinking,
             thinking_effort=request.thinking_effort,
+            sampling=request.sampling,
             metadata=langfuse_metadata(
                 {"task": "retrosynthesis"}, stage="retrosynthesis"
             ),

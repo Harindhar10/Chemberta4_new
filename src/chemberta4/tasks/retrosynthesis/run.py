@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from chemberta4.evaluation.backends.base import usage_fields
+from chemberta4.model_profiles import Sampling
 
 ETHER0_RETRO_PROMPT = (
     "Suggest a commercially feasible one-step route to synthesize {smiles}. "
@@ -82,17 +83,20 @@ def generate_one(
     mode: str = "raw",
     prompt: str = "deepretro",
     thinking: bool = False,
-    thinking_effort: str = "medium",
+    thinking_effort: str | None = None,
     max_output_tokens: int = 1024,
     stability_check: bool = False,
     hallucination_check: bool = False,
     top_k: int = 3,
+    sampling: Sampling | None = None,
 ) -> dict[str, Any]:
     """Run one molecule and return its record.
 
     Imported lazily because the copied LLM modules pull in litellm, rdkit and
     structlog; a ``--help`` or a data-preparation run should not pay for that.
-    ``top_k`` caps the proposals in ``autosolve`` mode only.
+    ``top_k`` caps the proposals in ``autosolve`` mode only. ``sampling`` holds
+    the command-line sampling flags; unset fields take the model's recommended
+    values (:mod:`chemberta4.model_profiles`).
 
     Every record carries a UTC ``timestamp`` and the token counts of
     :func:`~chemberta4.evaluation.backends.base.usage_fields` (``input_tokens``,
@@ -135,17 +139,18 @@ def generate_one(
 
 
     if mode == "raw":
-        # Temperature 1.0 is DeepRetro's own setting for this evaluation.
+        # No caller temperature: the command line's, else the model's recommended
+        # one (DeepRetro's own setting for this evaluation was 1.0).
         usage: dict[str, Any] = {}
         status, text = call_LLM(
             smiles,
             model=model,
             messages=messages,
-            temperature=1.0,
             enable_thinking=thinking,
             thinking_effort=thinking_effort,
             max_output_tokens=max_output_tokens,
             usage=usage,
+            sampling=sampling,
         )
         return {
             **record,
@@ -183,6 +188,7 @@ def generate_one(
             stability_check=stability_check,
             hallucination_check=False,
             trace=attempts,
+            sampling=sampling,
         )
         # ``explanations`` and ``confidence`` line up with these pathways, not with
         # the ranked, capped ``proposals`` below.
@@ -215,6 +221,7 @@ def generate_one(
         stability_check=stability_check,
         hallucination_check=hallucination_check,
         trace=attempts,
+        sampling=sampling,
     )
     return {
         **record,
@@ -276,7 +283,7 @@ def raw_record(
     model: str,
     prompt: str = "deepretro",
     thinking: bool = False,
-    thinking_effort: str = "medium",
+    thinking_effort: str | None = None,
     stability_check: bool = False,
     hallucination_check: bool = False,
 ) -> dict[str, Any]:
@@ -333,7 +340,7 @@ def run_name(
     mode: str = "raw",
     prompt: str = "deepretro",
     thinking: bool = False,
-    thinking_effort: str = "medium",
+    thinking_effort: str | None = None,
     az_model: str | None = None,
     stability_check: bool = True,
     hallucination_check: bool = True,
@@ -348,8 +355,9 @@ def run_name(
     --------
     >>> run_name("uspto_50k_test_250", "hosted_vllm/Qwen/Qwen3-8B")
     'uspto_50k_test_250_Qwen3-8B_raw'
-    >>> run_name("d", "m/Model", mode="pipeline", thinking=True, prompt="ether0")
-    'd_Model_think_medium_pipeline_ether0prompt'
+    >>> run_name("d", "m/Model", mode="pipeline", thinking=True, thinking_effort="xhigh",
+    ...          prompt="ether0")
+    'd_Model_think_xhigh_pipeline_ether0prompt'
     >>> run_name("d", "m/Model", mode="autosolve", az_model="Pistachio_100+")
     'd_Model_autosolve_Pistachio_100+'
     >>> run_name("d", "m/Model", mode="autosolve", az_model="USPTO",

@@ -415,8 +415,21 @@ def resolve_args(argv: list[str], config: dict | None = None):
     spec = importlib.util.spec_from_file_location("evaluate_script", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    args = module.build_parser().parse_args(["--task", "retrosynthesis", "--model", "m", *argv])
+    if "--model" not in argv:
+        # Any model in chemberta4/model_profiles.py; an unknown one is refused.
+        argv = ["--model", "hosted_vllm/Qwen/Qwen3.8-27B", *argv]
+    args = module.build_parser().parse_args(["--task", "retrosynthesis", *argv])
     return module.resolve(args, config or {})
+
+
+def test_settings_are_checked_against_the_model_table():
+    with pytest.raises(SystemExit, match="no profile"):
+        resolve_args(["--model", "hosted_vllm/m"])
+    with pytest.raises(SystemExit, match="needs --thinking-effort"):
+        resolve_args(["--thinking"])
+    args = resolve_args(["--thinking", "--thinking-effort", "xhigh", "--top-p", "0.5"])
+    assert args.thinking_effort == "xhigh"
+    assert args.sampling.top_p == 0.5 and args.sampling.temperature is None
 
 
 def test_autosolve_defaults_to_deepretros_checks_model_and_k():
