@@ -437,7 +437,7 @@ def test_autosolve_defaults_to_deepretros_checks_model_and_k():
     assert args.stability_check is True
     assert args.hallucination_check is True
     assert args.az_model == "Pistachio_100+"
-    assert args.top_k == 3
+    assert args.max_pathways == 3
 
 
 @pytest.mark.parametrize("mode", ["raw", "pipeline"])

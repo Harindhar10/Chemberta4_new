@@ -585,7 +585,7 @@ def run_retrosynthesis(args: Namespace) -> None:
         az_model=args.az_model,
         stability_check=args.stability_check,
         hallucination_check=args.hallucination_check,
-        top_k=args.top_k,
+        top_k=args.max_pathways,
     )
     out_root = Path(args.out_root) / "retrosynthesis"
     run_dir = out_root / run_id
@@ -601,7 +601,7 @@ def run_retrosynthesis(args: Namespace) -> None:
     announce(args, run_dir, len(rows))
     print(f"mode        : {args.mode}   prompt: {args.prompt}")
     if args.mode == "autosolve":
-        print(f"az model    : {args.az_model}   workers: {args.az_workers}   top-k: {args.top_k}")
+        print(f"az model    : {args.az_model}   workers: {args.az_workers}   max-pathways: {args.max_pathways}")
         print(f"checks      : stability={args.stability_check} hallucination={args.hallucination_check}")
     print(f"{len(done)} already done, generating {len(todo)}")
 
@@ -674,7 +674,7 @@ def run_retrosynthesis(args: Namespace) -> None:
                     max_output_tokens=args.max_output_tokens,
                     stability_check=args.stability_check,
                     hallucination_check=args.hallucination_check,
-                    top_k=args.top_k,
+                    top_k=args.max_pathways,
                     sampling=args.sampling,
                 ),
                 out_path=jsonl,
@@ -763,7 +763,7 @@ def run_retrosynthesis(args: Namespace) -> None:
         stability_check=args.stability_check,
         hallucination_check=args.hallucination_check,
         **(
-            {"az_model": args.az_model, "top_k": args.top_k}
+            {"az_model": args.az_model, "max_pathways": args.max_pathways}
             if args.mode == "autosolve"
             else {}
         ),

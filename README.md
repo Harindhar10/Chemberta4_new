@@ -321,7 +321,7 @@ single reaction SMILES, so only top-1 is meaningful with it.
 - The stability and hallucination checks are **on**. Turn them off with
   `--no-stability-check` / `--no-hallucination-check`.
 - The AZ model is `Pistachio_100+`.
-- The LLM keeps the first `--top-k 3` pathways.
+- The LLM keeps the first `--max-pathways 3` pathways.
 
 **How the hallucination check differs between modes:**
 

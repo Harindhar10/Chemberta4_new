@@ -167,7 +167,7 @@ def build_parser() -> argparse.ArgumentParser:
         "(default: Pistachio_100+, DeepRetro's default)",
     )
     retro.add_argument(
-        "--top-k",
+        "--max-pathways",
         type=int,
         default=None,
         help="autosolve mode: LLM pathways kept per molecule (default: 3, as DeepRetro's batch runner)",
@@ -235,7 +235,7 @@ def resolve(args: argparse.Namespace, config: dict) -> argparse.Namespace:
         "data": None,
         "az_model": "Pistachio_100+",
         "az_workers": 4,
-        "top_k": 3,
+        "max_pathways": 3,
         "az_cache": None,
         "perf": False,
         "limit": None,

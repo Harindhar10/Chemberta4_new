@@ -202,7 +202,7 @@ The `hybrid` view is meant to reproduce what `AutoSolver` returns for a target a
 - **AZ solved means AZ answers.** When AZ solves a target and returns a route, the
   answer is `routes[0]`'s first step and the LLM is not used, **even when that route
   has no reaction** (a basic or in-stock target). Such a target scores as unanswered.
-- **LLM answer capped at `top_k`** (default 3, the batch runner's `--top-k`): the
+- **LLM answer capped at `top_k`** (`--max-pathways`, default 3, the batch runner's `--top-k`): the
   first `k` ranked pathways, then any with no reactants dropped, as `solve_multiple`.
 - **AZ model default** `Pistachio_100+`.
 
