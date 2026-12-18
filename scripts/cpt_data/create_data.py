@@ -206,7 +206,7 @@ if __name__ == "__main__":
     TOKENIZER_NAME = "Qwen/Qwen3-VL-8B-Thinking"
     TOTAL_TOKENS   = 1_000_000
     MIX            = {"smiles": 0.5, "instruction": 0.1, "fineweb": 0.1, "chempile": 0.3}
-    VALID_FRACTION = 0.01
+    VALID_FRACTION = 0.20
     PUSH_TO        = f"Codemaster67/Chem_mixture_num_token_{TOTAL_TOKENS}"          
 
     set_tokenizer(TOKENIZER_NAME)
