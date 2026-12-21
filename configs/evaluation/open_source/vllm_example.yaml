@@ -6,14 +6,12 @@
 # The server URL is not here: it comes from HOSTED_VLLM_API_BASE, so the same
 # config works wherever the server happens to be running.
 
-model: hosted_vllm/Qwen/Qwen3.8-27B
+model: hosted_vllm/Qwen/Qwen3-8B
 
-# Generation. The model needs an entry in src/chemberta4/model_profiles.py, which
-# also holds its recommended sampling; a value set here or on the command line wins.
+# Generation
 thinking: false
-# thinking_effort: xhigh     # required with thinking: true; Qwen3.8 takes low | medium | xhigh
+thinking_effort: medium      # low | medium | high | max (high and max are Qwen3.8's xhigh)
 max_output_tokens: 1024      # raise to ~16384 for thinking runs
-# temperature: 0.0           # also top_p, top_k, min_p, presence_penalty
 workers: 64                  # concurrent requests; vLLM batches them server-side
 
 # MoleculeNet
@@ -37,13 +35,23 @@ data: uspto_50k_test_250
 # autosolve mode only: AiZynthFinder first, the LLM as fallback. Needs `pip install .[az]`,
 # and AZ_MODELS_PATH (holding <az_model>/config.yml) or AZ_MODEL_CONFIG_PATH set to absolute paths.
 az_model: Pistachio_100+     # DeepRetro's default
-max_pathways: 3              # LLM pathways kept per molecule, as DeepRetro's batch runner
+top_k: 3                     # LLM pathways kept per molecule, as DeepRetro's batch runner
 az_workers: 4                # each worker loads its own AZ model and stock
 # az_cache: null             # default: <out-root>/az_cache/<data>_<az_model>.jsonl, shared across LLM runs
 
 # ChemLLMBench (uses `shots` and `limit` above too; shots default to 0 when unset)
 # subtasks: all              # task keys or groups, e.g. "property_prediction,smiles_to_iupac"
 # strategy: random           # random | scaffold
+
+# ChemEval (uses `limit` above too). The two stages share a run directory, so the
+# same config drives both: run it once with --stage generate and once with
+# --stage evaluate, or leave the default and do both in one go.
+# modality: text             # text | multimodal (multimodal needs a vision model)
+# stage: all                 # generate | evaluate | all
+# judge_model: gpt-4o-2024-08-06   # the default, needs OPENAI_API_KEY; `none` turns it off,
+#                                  # a hosted_vllm/... id uses a vLLM-served judge
+# judge_workers: 16               # concurrent judge calls
+# system_prompt: ""          # sent with every ChemEval query
 
 # Observability
 perf: false                  # scrape the server's /metrics during generation

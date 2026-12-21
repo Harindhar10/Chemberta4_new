@@ -7,7 +7,7 @@ each prompt goes to the vLLM server through the backend, and each answer is
 checkpointed to ``results.jsonl`` as it arrives, so a run can be resumed.
 
 Scoring re-parses the stored raw text with the copied parsers and calls the
-copied metric functions. Scoring never reads the stored ``parsed_answer``, so
+copied metric functions. Scoring never reads the stored ``prediction``, so
 after a parser fix the old generations can be scored again without generating
 them again.
 """
@@ -23,7 +23,7 @@ from typing import Any, Iterable, NamedTuple
 import numpy as np
 import pandas as pd
 
-from chemberta4.evaluation.backends.base import ModelBackend, Response, usage_fields
+from chemberta4.evaluation.backends.base import ModelBackend
 from chemberta4.evaluation.runner import load_jsonl
 from chemberta4.tasks.chemllmbench.registry import TASKS, primary_metric
 
@@ -112,11 +112,6 @@ def done_keys(records: Iterable[dict[str, Any]]) -> set[tuple[str, int, str, int
     return {record_key(rec) for rec in records if rec.get("status") != "api_error"}
 
 
-def _raw_output(rec: dict[str, Any]) -> str:
-    """The model's raw answer. Records written before the rename store it as ``text``."""
-    return rec["raw_output"] if "raw_output" in rec else rec["text"]
-
-
 def _is_parse_failure(prediction: Any) -> bool:
     """The copied parsers return "" (string tasks) or -1 (Yes/No tasks) on failure."""
     return prediction == "" or prediction == -1 or prediction is None
@@ -130,57 +125,34 @@ def generate_one(
     thinking: bool = False,
     thinking_effort: str | None = None,
 ) -> dict[str, Any]:
-    """Send one request and return its record."""
-    messages = request_messages(request)
-    response = backend.generate(messages, metadata=request_metadata(request, run_id))
-    return make_record(
-        backend, request, messages, response,
-        run_id=run_id, thinking=thinking, thinking_effort=thinking_effort,
-    )
-
-
-def request_messages(request: Request) -> list[dict[str, Any]]:
-    """The chat messages for one request."""
-    return [
-        {"role": "system", "content": request.system},
-        {"role": "user", "content": request.user},
-    ]
-
-
-def request_metadata(request: Request, run_id: str) -> dict[str, Any]:
-    """litellm metadata for Langfuse grouping (used by the vLLM backend only)."""
-    return {
-        "session_id": run_id,
-        "trace_name": f"{request.task}/k{request.k}",
-        "generation_name": "predict",
-        "tags": [request.task, f"k={request.k}", request.strategy, "local"],
-        "trace_metadata": {
-            "task": request.task, "k": request.k,
-            "strategy": request.strategy, "row": request.row,
-        },
-    }
-
-
-def make_record(
-    backend: ModelBackend,
-    request: Request,
-    messages: list[dict[str, Any]],
-    response: Response,
-    *,
-    run_id: str,
-    thinking: bool = False,
-    thinking_effort: str | None = None,
-) -> dict[str, Any]:
-    """The stored record for one response, whether real time or from a batch.
+    """Send one request and return its record.
 
     The status separates three failures:
 
     - ``api_error``: not kept, so the next run retries it.
-    - ``truncated``: the token cap ended the response before any answer.
+    - ``truncated``: the token cap ended the reasoning before any answer.
     - ``parse_error``: the model answered, but the copied parser found nothing
       in the answer.
     """
     task = TASKS[request.task]
+    messages = [
+        {"role": "system", "content": request.system},
+        {"role": "user", "content": request.user},
+    ]
+    response = backend.generate(
+        messages,
+        metadata={
+            "session_id": run_id,
+            "trace_name": f"{request.task}/k{request.k}",
+            "generation_name": "predict",
+            "tags": [request.task, f"k={request.k}", request.strategy, "local"],
+            "trace_metadata": {
+                "task": request.task, "k": request.k,
+                "strategy": request.strategy, "row": request.row,
+            },
+        },
+    )
+
     prediction: Any = None
     if not response.ok:
         status, error = "api_error", response.text
@@ -189,15 +161,15 @@ def make_record(
         error = None
         if not _is_parse_failure(prediction):
             status = "ok"
-        elif response.truncated:
+        elif response.reasoning and not response.text.strip():
             status = "truncated"
         else:
             status = "parse_error"
 
+    usage = response.usage
     return {
         "run_id": run_id,
         "model": getattr(backend, "model", "unknown"),
-        "provider": getattr(backend, "provider", "") or "local",
         "thinking": thinking,
         "thinking_effort": thinking_effort if thinking else None,
         "task": request.task,
@@ -206,14 +178,16 @@ def make_record(
         "row": request.row,
         "custom_id": request.custom_id,
         "messages": messages,
-        "raw_output": response.text,
+        "text": response.text,
         "reasoning": response.reasoning,
-        "parsed_answer": prediction,
+        "prediction": prediction,
         "ground_truth": request.ground_truth,
         "status": status,
         "error": error,
-        "stop_reason": response.stop_reason or None,
-        **usage_fields(response.usage),
+        "input_tokens": usage.get("input_tokens", 0),
+        "output_tokens": usage.get("output_tokens", 0),
+        "reasoning_tokens": usage.get("reasoning_tokens"),
+        "reasoning_chars": usage.get("reasoning_chars", 0),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -259,15 +233,10 @@ def evaluate_run(
         recs = sorted({int(r["row"]): r for r in recs}.values(), key=lambda r: int(r["row"]))
         task = TASKS[key]
         family = task.family()
-        preds = [_plain(family.parse(_raw_output(r), task.subtask)) for r in recs]
+        preds = [_plain(family.parse(r["text"], task.subtask)) for r in recs]
         y_true = [r["ground_truth"] for r in recs]
-        references: Any = y_true
-        if hasattr(family, "score_references"):
-            # Looked up here, not stored, so old checkpoints can be scored again.
-            # Outside the try: a row that does not match its data must stop the run.
-            references = family.score_references(task.subtask, [r["row"] for r in recs], y_true)
         try:
-            metrics = {m: _plain(v) for m, v in family.score(references, preds, task.subtask).items()}
+            metrics = {m: _plain(v) for m, v in family.score(y_true, preds, task.subtask).items()}
         except Exception as exc:  # e.g. the chemllmbench extra is missing for captions
             print(f"[!] could not score {key} k={k} {strategy}: {type(exc).__name__}: {exc}")
             continue
@@ -288,8 +257,8 @@ def evaluate_run(
         pd.DataFrame({
             "row": [r["row"] for r in recs],
             "custom_id": [r.get("custom_id") for r in recs],
-            "raw_output": [_raw_output(r) for r in recs],
-            "parsed_answer": preds,
+            "raw_output": [r["text"] for r in recs],
+            "prediction": preds,
             "ground_truth": y_true,
             "status": [r["status"] for r in recs],
         }).to_csv(pred_dir / f"{key}_k{k}_{strategy}.csv", index=False)

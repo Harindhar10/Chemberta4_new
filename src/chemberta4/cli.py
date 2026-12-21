@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import multiprocessing
+import re
 import subprocess
 import time
 from argparse import Namespace
@@ -20,63 +21,35 @@ from typing import Any
 import pandas as pd
 
 from chemberta4.evaluation import perf as perf_mod
-from chemberta4.evaluation import batch, hub, pricing, reporting, runner
+from chemberta4.evaluation import hub, reporting, runner
 from chemberta4.evaluation.backends.base import ModelBackend
-from chemberta4.evaluation.backends.closed import make_closed_backend, provider_of
 from chemberta4.evaluation.backends.vllm_server import VLLMServerBackend, api_base
-from chemberta4.model_profiles import profile_for, resolve_sampling
 
 
-def is_closed(args: Namespace) -> bool:
-    """Whether the model is Claude or GPT rather than a vLLM-served model."""
-    return provider_of(args.model) is not None
-
-
-def make_backend(args: Namespace) -> ModelBackend:
-    """A backend configured from the parsed arguments.
-
-    Sampling is the command-line values over the model's recommended ones
-    (:mod:`chemberta4.model_profiles`), sent only to models that accept it.
-    """
-    if is_closed(args):
-        return make_closed_backend(
-            args.model,
-            sampling=args.sampling,
-            max_output_tokens=args.max_output_tokens,
-            enable_thinking=args.thinking,
-            thinking_effort=args.thinking_effort,
-            batch=not args.realtime,
-        )
+def make_backend(args: Namespace, *, temperature: float = 0.0) -> VLLMServerBackend:
+    """A backend configured from the parsed arguments."""
     return VLLMServerBackend(
         args.model,
-        sampling=args.sampling,
+        temperature=temperature,
         max_output_tokens=args.max_output_tokens,
         enable_thinking=args.thinking,
         thinking_effort=args.thinking_effort,
     )
 
 
-def sampling_sent(args: Namespace) -> dict[str, Any]:
-    """The sampling parameters a run sends, for ``run_config.json``.
+def announce(
+    args: Namespace, run_dir: Path, n_total: int, *, server: str | None = "default"
+) -> None:
+    """Print what this run is about to do, before it spends any GPU time.
 
-    Empty for a model that accepts none (gpt-6-luna, Claude).
+    ``server`` defaults to the vLLM server; ``None`` leaves the line out, for
+    a hosted model that has no server of ours.
     """
-    if not profile_for(args.model).accepts_sampling:
-        return {}
-    return resolve_sampling(args.model, args.thinking, args.sampling).as_dict()
-
-
-def announce(args: Namespace, run_dir: Path, n_total: int) -> None:
-    """Print what this run is about to do, before it spends any GPU time."""
     print(f"task        : {args.task}")
     print(f"model       : {args.model}")
-    if is_closed(args):
-        print(f"provider    : {provider_of(args.model)} "
-              f"({'real time' if args.realtime else 'Batch API'})")
-    else:
-        print(f"server      : {api_base()}")
+    if server is not None:
+        print(f"server      : {api_base() if server == 'default' else server}")
     print(f"thinking    : {args.thinking}" + (f" ({args.thinking_effort})" if args.thinking else ""))
-    print(f"sampling    : {sampling_sent(args) or 'none sent'}")
     print(f"max tokens  : {args.max_output_tokens}")
     print(f"workers     : {args.workers}")
     print(f"items       : {n_total}")
@@ -109,7 +82,6 @@ def run_config(args: Namespace, run_dir: Path, **task_fields: Any) -> dict[str, 
         **task_fields,
         "thinking": args.thinking,
         "thinking_effort": args.thinking_effort if args.thinking else None,
-        "sampling": sampling_sent(args),
         "max_output_tokens": args.max_output_tokens,
         "workers": args.workers,
         "limit": args.limit,
@@ -166,106 +138,6 @@ def hub_setup(args: Namespace) -> str | None:
     return token
 
 
-def confirm_cost(args: Namespace, backend: Any, to_send: list[Any], messages_of: Any) -> None:
-    """Print a cost upper bound for ``to_send`` and ask before spending it.
-
-    ``--max-cost`` refuses a run whose estimate is above it; ``--yes`` skips
-    the question. With no price known for the model, ``--max-cost`` refuses
-    rather than guess.
-    """
-    if not to_send:
-        return
-    chars = sum(len(json.dumps(messages_of(item))) for item in to_send)
-    est = pricing.estimate(
-        backend.prices, chars, len(to_send), args.max_output_tokens, batch=backend.batch
-    )
-    if est is None:
-        print(f"cost        : unknown ({args.model} is not in litellm's price list)")
-        if args.max_cost is not None:
-            raise SystemExit("--max-cost is set but no price is known for this model")
-    else:
-        print(f"cost        : at most ~${sum(est):.2f} for {len(to_send)} requests "
-              f"(input ~${est[0]:.2f} before caching, output ≤${est[1]:.2f} "
-              f"if every answer hits {args.max_output_tokens} tokens)")
-        if args.max_cost is not None and sum(est) > args.max_cost:
-            raise SystemExit(f"estimate is above --max-cost {args.max_cost}; not sending")
-    if args.yes:
-        return
-    try:
-        answer = input("send? [y/N] ")
-    except EOFError:  # no terminal, e.g. under nohup: pass --yes there
-        answer = ""
-    if answer.strip().lower() not in ("y", "yes"):
-        raise SystemExit("not sent (pass --yes to skip this question)")
-
-
-def generate_items(
-    args: Namespace,
-    backend: Any,
-    run_dir: Path,
-    *,
-    items: list[Any],
-    messages_of: Any,
-    metadata_of: Any,
-    finish: Any,
-    custom_id: Any,
-    out_path: Path,
-    keep: Any,
-    status_of: Any,
-    group_of: Any,
-    on_group_done: Any,
-) -> Any:
-    """Generate ``items``: concurrently in real time, or through the Batch API.
-
-    ``finish(item, messages, response)`` builds the record in every mode, so a
-    batch run stores exactly what a real-time run would.
-    """
-    def worker(item: Any) -> dict[str, Any]:
-        messages = messages_of(item)
-        return finish(item, messages, backend.generate(messages, metadata=metadata_of(item)))
-
-    common = dict(
-        out_path=out_path, keep=keep, status_of=status_of,
-        group_of=group_of, on_group_done=on_group_done,
-    )
-    if not is_closed(args) or not backend.batch:
-        if is_closed(args):
-            confirm_cost(args, backend, items, messages_of)
-        return runner.generate(items=items, worker=worker, workers=args.workers, **common)
-
-    manifest = run_dir / "batches.json"
-    in_flight = {
-        cid for b in batch.load_manifest(manifest) if not b["collected"] for cid in b["custom_ids"]
-    }
-    to_send = [i for i in items if batch.batch_id_safe(custom_id(i)) not in in_flight]
-    confirm_cost(args, backend, to_send, messages_of)
-    return batch.run_batch(
-        items=items,
-        backend=backend,
-        custom_id=custom_id,
-        messages_of=messages_of,
-        finish=finish,
-        manifest_path=manifest,
-        wait=not args.no_wait,
-        **common,
-    )
-
-
-def print_cost_summary(checkpoint: Path) -> None:
-    """Total cost and prompt-cache hit rate over a closed-model run's records."""
-    records = [r for r in runner.load_jsonl(checkpoint) if "cache_read_tokens" in r]
-    if not records:
-        return
-    read = sum(r.get("cache_read_tokens") or 0 for r in records)
-    prompt = read + sum(
-        (r.get("input_tokens") or 0) + (r.get("cache_write_tokens") or 0) for r in records
-    )
-    costs = [r["cost_usd"] for r in records if r.get("cost_usd") is not None]
-    print(f"\ncost        : ${sum(costs):.2f} over {len(costs)}/{len(records)} priced records")
-    if prompt:
-        print(f"cache hits  : {read / prompt:.0%} of prompt tokens read from cache")
-
-
 # --------------------------------------------------------------------------
 # MoleculeNet
 # --------------------------------------------------------------------------
@@ -311,29 +183,23 @@ def run_moleculenet(args: Namespace) -> None:
         run_dir, requests, group_of=group_of, item_key=task.resume_key, key_of=task.record_key
     )
 
-    backend = make_backend(args)
+    backend = make_backend(args, temperature=0.0)
     perf_data = None
     with perf_mod.perf_window(args.perf) as perf:
-        counts = generate_items(
-            args,
-            backend,
-            run_dir,
+        counts = runner.generate(
             items=todo,
             group_of=group_of,
             on_group_done=groups,
-            messages_of=lambda request: task.request_messages(request, args.split),
-            metadata_of=lambda request: task.request_metadata(request, run_id),
-            finish=lambda request, messages, response: task.make_record(
+            worker=lambda request: task.generate_one(
                 backend,
                 request,
-                messages,
-                response,
                 run_id=run_id,
+                split=args.split,
                 thinking=args.thinking,
                 thinking_effort=args.thinking_effort,
             ),
-            custom_id=lambda request: request[4],
             out_path=run_dir / "results.jsonl",
+            workers=args.workers,
             # An API failure is not stored, so the next run retries it. A parse
             # failure is stored: the model answered, and that is a result.
             keep=lambda rec: rec["status"] != "api_error",
@@ -342,22 +208,17 @@ def run_moleculenet(args: Namespace) -> None:
         if perf is not None and todo:
             completed = sum(v for k, v in counts.items() if k != "dropped")
             perf_data = (perf_mod.write_perf(perf, run_dir, completed), perf.samples)
-    if counts.get("pending"):
-        return  # --no-wait: scored once the batches are collected
-    if is_closed(args):
-        print_cost_summary(run_dir / "results.jsonl")
 
     # Records written before --seeds existed have no seed and count as seed 0.
     metrics = evaluate_run(run_dir, args.split, default_seed=0)
-    if metrics.empty:
-        print("nothing scored; skipping W&B/HF upload")
-        return
-    metrics.to_csv(run_dir / "metrics.csv", index=False)
-    print(f"\nwrote {run_dir / 'metrics.csv'}")
+    if not metrics.empty:
+        metrics.to_csv(run_dir / "metrics.csv", index=False)
+        print(f"\nwrote {run_dir / 'metrics.csv'}")
 
     config = run_config(
         args,
         run_dir,
+        temperature=0.0,
         datasets=datasets,
         shots=shots,
         seeds=seeds,
@@ -426,52 +287,40 @@ def run_chemllmbench(args: Namespace) -> None:
         run_dir, requests, group_of=group_of, item_key=task.resume_key, key_of=task.record_key
     )
 
-    backend = make_backend(args)
+    backend = make_backend(args, temperature=0.0)
     perf_data = None
     with perf_mod.perf_window(args.perf) as perf:
-        counts = generate_items(
-            args,
-            backend,
-            run_dir,
+        counts = runner.generate(
             items=todo,
             group_of=group_of,
             on_group_done=groups,
-            messages_of=task.request_messages,
-            metadata_of=lambda request: task.request_metadata(request, run_id),
-            finish=lambda request, messages, response: task.make_record(
+            worker=lambda request: task.generate_one(
                 backend,
                 request,
-                messages,
-                response,
                 run_id=run_id,
                 thinking=args.thinking,
                 thinking_effort=args.thinking_effort,
             ),
-            custom_id=lambda request: request.custom_id,
             out_path=run_dir / "results.jsonl",
+            workers=args.workers,
             keep=lambda rec: rec["status"] != "api_error",
             status_of=lambda rec: rec["status"],
         )
         if perf is not None and todo:
             completed = sum(v for k, v in counts.items() if k != "dropped")
             perf_data = (perf_mod.write_perf(perf, run_dir, completed), perf.samples)
-    if counts.get("pending"):
-        return  # --no-wait: scored once the batches are collected
-    if is_closed(args):
-        print_cost_summary(run_dir / "results.jsonl")
 
     metrics, _ = task.evaluate_run(run_dir, keys={task.resume_key(r) for r in requests})
     print()
     print(task.report(metrics))
-    if metrics.empty:
-        print("nothing scored; skipping W&B/HF upload")
-        return
-    metrics.to_csv(run_dir / "metrics.csv", index=False)
-    print(f"\nwrote {run_dir / 'metrics.csv'}, summary.json and predictions/")
+    if not metrics.empty:
+        metrics.to_csv(run_dir / "metrics.csv", index=False)
+        print(f"\nwrote {run_dir / 'metrics.csv'}, summary.json and predictions/")
 
     config = run_config(
         args,
         run_dir,
+        temperature=0.0,
         subtasks=tasks,
         shots=shots,
         strategy=args.strategy,
@@ -585,7 +434,7 @@ def run_retrosynthesis(args: Namespace) -> None:
         az_model=args.az_model,
         stability_check=args.stability_check,
         hallucination_check=args.hallucination_check,
-        top_k=args.max_pathways,
+        top_k=args.top_k,
     )
     out_root = Path(args.out_root) / "retrosynthesis"
     run_dir = out_root / run_id
@@ -601,7 +450,7 @@ def run_retrosynthesis(args: Namespace) -> None:
     announce(args, run_dir, len(rows))
     print(f"mode        : {args.mode}   prompt: {args.prompt}")
     if args.mode == "autosolve":
-        print(f"az model    : {args.az_model}   workers: {args.az_workers}   max-pathways: {args.max_pathways}")
+        print(f"az model    : {args.az_model}   workers: {args.az_workers}   top-k: {args.top_k}")
         print(f"checks      : stability={args.stability_check} hallucination={args.hallucination_check}")
     print(f"{len(done)} already done, generating {len(todo)}")
 
@@ -621,70 +470,32 @@ def run_retrosynthesis(args: Namespace) -> None:
         key_of=lambda rec: rec["mol_no"],
     )
 
-    status_of = lambda rec: "ok" if rec.get("proposals") or rec.get("raw") else "empty"  # noqa: E731
-    if is_closed(args) and args.mode == "raw":
-        # Claude/GPT raw runs go through the closed backends, batched by default.
-        backend = make_backend(args)
-        counts = generate_items(
-            args,
-            backend,
-            run_dir,
+    with perf_mod.perf_window(args.perf) as perf:
+        counts = runner.generate(
             items=todo,
             group_of=group_of,
             on_group_done=groups,
-            messages_of=lambda item: task.raw_messages(item[1], model=args.model, prompt=args.prompt),
-            metadata_of=lambda item: {},
-            finish=lambda item, messages, response: task.raw_record(
+            worker=lambda item: task.generate_one(
                 item[1],
                 item[0],
-                messages,
-                response,
                 model=args.model,
+                mode=args.mode,
                 prompt=args.prompt,
                 thinking=args.thinking,
                 thinking_effort=args.thinking_effort,
+                max_output_tokens=args.max_output_tokens,
                 stability_check=args.stability_check,
                 hallucination_check=args.hallucination_check,
+                top_k=args.top_k,
             ),
-            custom_id=lambda item: f"mol{item[0]}",
             out_path=jsonl,
+            workers=args.workers,
             keep=task.keep_record,
-            status_of=status_of,
+            status_of=lambda rec: "ok" if rec.get("proposals") or rec.get("raw") else "empty",
         )
-        if counts.get("pending"):
-            return  # --no-wait: scored once the batches are collected
-        print_cost_summary(jsonl)
-    else:
-        if is_closed(args):
-            print("note        : pipeline/autosolve call DeepRetro's own litellm path in "
-                  "real time (follow-up calls cannot be batched)")
-        with perf_mod.perf_window(args.perf) as perf:
-            counts = runner.generate(
-                items=todo,
-                group_of=group_of,
-                on_group_done=groups,
-                worker=lambda item: task.generate_one(
-                    item[1],
-                    item[0],
-                    model=args.model,
-                    mode=args.mode,
-                    prompt=args.prompt,
-                    thinking=args.thinking,
-                    thinking_effort=args.thinking_effort,
-                    max_output_tokens=args.max_output_tokens,
-                    stability_check=args.stability_check,
-                    hallucination_check=args.hallucination_check,
-                    top_k=args.max_pathways,
-                    sampling=args.sampling,
-                ),
-                out_path=jsonl,
-                workers=args.workers,
-                keep=task.keep_record,
-                status_of=status_of,
-            )
-            if perf is not None and todo:
-                completed = sum(v for k, v in counts.items() if k != "dropped")
-                perf_mod.write_perf(perf, run_dir, completed)
+        if perf is not None and todo:
+            completed = sum(v for k, v in counts.items() if k != "dropped")
+            perf_mod.write_perf(perf, run_dir, completed)
 
     records = {rec["mol_no"]: rec for rec in runner.load_jsonl(jsonl)}
     if not records:
@@ -749,21 +560,16 @@ def run_retrosynthesis(args: Namespace) -> None:
     config = run_config(
         args,
         run_dir,
-        # pipeline/autosolve raise the temperature on each retry unless
-        # --temperature fixes it; "sampling" then shows the table's value,
-        # which is not what was sent.
-        **(
-            {"temperature": "pipeline schedule"}
-            if args.mode != "raw" and args.temperature is None and sampling_sent(args)
-            else {}
-        ),
+        # Raw mode samples at DeepRetro's 1.0; the pipeline raises the
+        # temperature on each retry.
+        temperature=1.0 if args.mode == "raw" else "pipeline schedule",
         mode=args.mode,
         prompt=args.prompt,
         data=data_slug,
         stability_check=args.stability_check,
         hallucination_check=args.hallucination_check,
         **(
-            {"az_model": args.az_model, "max_pathways": args.max_pathways}
+            {"az_model": args.az_model, "top_k": args.top_k}
             if args.mode == "autosolve"
             else {}
         ),
@@ -776,5 +582,220 @@ def run_retrosynthesis(args: Namespace) -> None:
             run_dir=run_dir,
             config=config,
             metrics_md=hub.retrosynthesis_metrics_md(summary),
+            token=hf_token,
+        )
+
+
+# --------------------------------------------------------------------------
+# ChemEval
+# --------------------------------------------------------------------------
+def check_credentials(model: str, role: str) -> None:
+    """Exit before any work when a hosted ``model`` is missing its API key.
+
+    A vLLM model needs none. For a hosted one, litellm names the environment
+    variables it reads; without this, a missing key would only show up as one
+    failed call per row, after the run had started.
+    """
+    from chemberta4.evaluation.backends import is_local_model
+    from chemberta4.evaluation.backends.closed_source import missing_credentials
+
+    if is_local_model(model):
+        return
+    missing = missing_credentials(model)
+    if missing:
+        raise SystemExit(
+            f"{role} {model} needs {', '.join(missing)} set in the environment (or in .env)"
+        )
+
+
+def chemeval_backend(args: Namespace) -> ModelBackend:
+    """The backend for the model under test: vLLM for ``hosted_vllm/...``, litellm otherwise."""
+    from chemberta4.evaluation.backends import create_backend
+
+    return create_backend(
+        args.model,
+        temperature=0.0,
+        max_output_tokens=args.max_output_tokens,
+        enable_thinking=args.thinking,
+        thinking_effort=args.thinking_effort,
+    )
+
+
+def judge_backend(args: Namespace) -> ModelBackend | None:
+    """The backend the ChemEval judge talks to, or ``None`` when it is turned off.
+
+    The judge is a second model with its own backend and model id. The default
+    is the official judge, ``gpt-4o-2024-08-06``, through the closed-source
+    backend; a ``hosted_vllm/...`` id is served by vLLM instead. It never
+    thinks and samples greedily, whatever the model under test does.
+    """
+    from chemberta4.evaluation.backends import create_backend
+    from chemberta4.tasks.chemeval.judge import JUDGE_MAX_OUTPUT_TOKENS, judge_model_or_none
+
+    model = judge_model_or_none(getattr(args, "judge_model", None))
+    if model is None:
+        return None
+    return create_backend(
+        model,
+        temperature=0.0,
+        max_output_tokens=JUDGE_MAX_OUTPUT_TOKENS,
+        enable_thinking=False,
+    )
+
+
+def run_chemeval(args: Namespace) -> None:
+    """Generate ChemEval answers, score them, or both.
+
+    ``--stage generate`` and ``--stage evaluate`` are the two entry points, and
+    they meet at one file: ``<run_dir>/results.jsonl``, this run's log and
+    checkpoint. Evaluating sends no generation request, so a finished run can
+    be re-scored for free.
+    """
+    from chemberta4.evaluation.backends import is_local_model
+    from chemberta4.tasks.chemeval import data, run as task
+    from chemberta4.tasks.chemeval.judge import Judge, judge_model_or_none
+
+    if args.modality not in data.SPLITS:
+        raise SystemExit(f"--modality must be one of {sorted(data.SPLITS)}")
+    args.judge_model = judge_model_or_none(getattr(args, "judge_model", None))
+    generating = args.stage in ("generate", "all")
+    local = is_local_model(args.model)
+
+    # Check every key this run will need before it spends anything: with
+    # --stage all, a missing judge key would otherwise surface only after the
+    # whole generation pass.
+    if generating:
+        check_credentials(args.model, "--model")
+    if args.stage in ("evaluate", "all") and args.judge_model:
+        check_credentials(args.judge_model, "--judge-model")
+
+    # /metrics belongs to a vLLM server; a hosted API has nothing to scrape.
+    perf_on = bool(args.perf) and local
+    judge_workers = max(1, int(getattr(args, "judge_workers", None) or 16))
+    if args.perf and not local:
+        print(f"--perf ignored: {args.model} is not served by vLLM")
+
+    # The modality is in the run name: both splits number their rows from 0, so
+    # sharing a checkpoint would make the resume skip the other split's rows.
+    # Hosted ids can hold characters a path cannot (bedrock's "...-v1:0").
+    model_slug = re.sub(r"[^\w.-]+", "_", args.model.rstrip("/").split("/")[-1]).strip("_")
+    run_id = f"{model_slug}_{args.modality}{f'_think_{args.thinking_effort}' if args.thinking else ''}"
+    run_dir = Path(args.out_root) / "chemeval" / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint = run_dir / task.GENERATIONS
+
+    api_key = reporting.wandb_available(args.wandb_api_key) if args.wandb_project else None
+    if args.wandb_project and not api_key:
+        print("no W&B key (--wandb-api-key or $WANDB_API_KEY); this run will not be logged")
+    if api_key:
+        reporting.login(api_key)  # fail on a bad key before spending GPU time
+    hf_token = hub_setup(args)
+
+    # Scoring alone reads the log, not the dataset, so a plain
+    # ``--stage evaluate`` does not download a split it will not send. With
+    # ``--limit`` it still has to know which rows the run covered.
+    ds, requests, rows = None, [], None
+    if generating or args.limit is not None:
+        ds = data.load_split(args.modality, args.limit)
+        requests = data.build_requests(ds, args.modality)
+        rows = {request.row for request in requests}
+
+    if generating:
+        backend = chemeval_backend(args)
+        done = task.done_keys(runner.load_jsonl(checkpoint))
+        todo = runner.pending(requests, done, task.resume_key)
+        announce(args, run_dir, len(requests), server=api_base() if local else None)
+        print(f"provider    : {getattr(backend, 'provider', 'local')}")
+        print(f"modality    : {args.modality}")
+        if getattr(backend, "always_reasons", False) and not args.thinking \
+                and args.max_output_tokens < 8192:
+            print(f"warning     : {args.model} reasons on every call; with "
+                  f"{args.max_output_tokens} output tokens some answers may be cut off. "
+                  "Raise --max-output-tokens or pass --thinking.")
+        print(f"judge       : {args.judge_model or 'off (LLM-rated tasks will be skipped)'}")
+        print(f"{len(done)} already done, generating {len(todo)}")
+
+        groups = group_files(
+            run_dir,
+            requests,
+            checkpoint=checkpoint,
+            group_of=task.request_group,
+            item_key=task.resume_key,
+            key_of=task.record_key,
+        )
+        image_of = data.image_getter(ds) if args.modality == "multimodal" else None
+        with perf_mod.perf_window(perf_on) as perf:
+            counts = runner.generate(
+                items=todo,
+                group_of=task.request_group,
+                on_group_done=groups,
+                worker=lambda request: task.generate_one(
+                    backend,
+                    request,
+                    run_id=run_id,
+                    image_of=image_of,
+                    thinking=args.thinking,
+                    thinking_effort=args.thinking_effort,
+                ),
+                out_path=checkpoint,
+                workers=args.workers,
+                keep=lambda rec: rec["status"] != "api_error",
+                status_of=lambda rec: rec["status"],
+            )
+            if perf is not None and todo:
+                completed = sum(v for k, v in counts.items() if k != "dropped")
+                perf_mod.write_perf(perf, run_dir, completed)
+        print(f"generations : {checkpoint}")
+
+    if args.stage == "generate":
+        return
+
+    judge_be = judge_backend(args)
+    judge = None
+    if judge_be is not None:
+        judge = Judge(
+            judge_be,
+            name=args.judge_model,
+            cache_path=run_dir / "judge_cache.jsonl",
+            workers=judge_workers,
+        )
+        print(f"judge       : {args.judge_model} ({judge_workers} workers)")
+    else:
+        print("judge off (--judge-model none): LLM-rated tasks are skipped, see CHEMEVAL.md")
+
+    metrics, _ = task.evaluate_run(run_dir, args.modality, judge=judge, rows=rows)
+    print()
+    print(task.report(metrics))
+    if not metrics.empty:
+        metrics.to_csv(run_dir / "metrics.csv", index=False, encoding="utf-8")
+        print(f"\nwrote {run_dir / 'metrics.csv'}, summary.json, per_file_scores.json "
+              f"and predictions/")
+    if judge is not None:
+        print(f"judge       : {judge.n_calls} new call(s), the rest from the cache")
+
+    config = run_config(
+        args,
+        run_dir,
+        temperature=0.0,
+        modality=args.modality,
+        provider="local" if local else "hosted",
+        judge_model=args.judge_model,
+        stage=args.stage,
+    )
+    if args.wandb_project and api_key:
+        reporting.log_run(
+            project=args.wandb_project,
+            run_name=f"chemeval_{model_slug}_{args.modality}",
+            config=config,
+            metrics=metrics,
+        )
+    if hf_token:
+        hub.push_run(
+            repo_id=args.hf_repo,
+            task="chemeval",
+            run_id=run_id,
+            run_dir=run_dir,
+            config=config,
+            metrics_md=hub.chemeval_metrics_md(metrics),
             token=hf_token,
         )

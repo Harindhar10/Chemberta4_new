@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""Evaluate a vLLM-served model, Claude or GPT on MoleculeNet, single-step retrosynthesis or ChemLLMBench.
+"""Evaluate a vLLM-served model on MoleculeNet, retrosynthesis, ChemLLMBench or ChemEval.
 
 Start the server first, in its own environment::
 
-    vllm serve Qwen/Qwen3.8-27B --dtype bfloat16 --max-model-len 17408 \
+    vllm serve Qwen/Qwen3-8B --dtype bfloat16 --max-model-len 17408 \
         --enable-prefix-caching [--reasoning-parser qwen3]
 
 then point this at it::
@@ -11,23 +11,29 @@ then point this at it::
     export HOSTED_VLLM_API_BASE=http://localhost:8000/v1
 
     python scripts/evaluate.py --task moleculenet \
-        --model hosted_vllm/Qwen/Qwen3.8-27B --shots 0,5 --seeds 0 --limit 50
+        --model hosted_vllm/Qwen/Qwen3-8B --shots 0,5 --seeds 0 --limit 50
 
     python scripts/evaluate.py --task retrosynthesis \
-        --model hosted_vllm/Qwen/Qwen3.8-27B --mode raw --limit 10
+        --model hosted_vllm/Qwen/Qwen3-8B --mode raw --limit 10
 
     python scripts/evaluate.py --task chemllmbench \
-        --model hosted_vllm/Qwen/Qwen3.8-27B --subtasks property_prediction --shots 0,10
+        --model hosted_vllm/Qwen/Qwen3-8B --subtasks property_prediction --shots 0,10
 
-Claude and GPT need no server; the model id names the provider and the key
-comes from $ANTHROPIC_API_KEY / $OPENAI_API_KEY. Requests go through the Batch
-API (half price) unless --realtime is given::
+ChemEval has two entry points over one run directory, in either modality::
 
-    python scripts/evaluate.py --task moleculenet \
-        --model anthropic/claude-sonnet-5-5 --shots 0,5 --seeds 0 --limit 50
+    python scripts/evaluate.py --task chemeval --modality text \
+        --model hosted_vllm/Qwen/Qwen3-8B --stage generate
 
-A cost estimate is shown and confirmed before anything is sent (--yes skips
-it). --no-wait submits and exits; re-running the same command collects.
+    python scripts/evaluate.py --task chemeval --modality text \
+        --model hosted_vllm/Qwen/Qwen3-8B --stage evaluate
+
+The judge defaults to the official gpt-4o-2024-08-06 (needs OPENAI_API_KEY);
+``--judge-model none`` turns it off. ChemEval can also evaluate a hosted,
+closed-source model through litellm, with no server to start::
+
+    export OPENAI_API_KEY=...   # or ANTHROPIC_API_KEY for claude-* models
+    python scripts/evaluate.py --task chemeval --modality text \
+        --model gpt-4o-2024-08-06
 
 Every task is resumable: finished items are read back from the run's JSONL
 checkpoint and skipped, so an interrupted run is restarted with the same
@@ -51,7 +57,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path[:] = [p for p in sys.path if Path(p or ".").resolve() != Path(__file__).resolve().parent]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
-from chemberta4.model_profiles import Sampling, effort_choices, resolve_effort  # noqa: E402
+#: ChemEval's official judge; mirrored from chemberta4.tasks.chemeval.judge so
+#: --help does not have to import the package.
+DEFAULT_JUDGE_MODEL = "gpt-4o-2024-08-06"
 
 
 def load_config(path: str | None) -> dict:
@@ -70,11 +78,12 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
-    p.add_argument("--task", required=True, choices=["moleculenet", "retrosynthesis", "chemllmbench"])
     p.add_argument(
-        "--model",
-        help="hosted_vllm/<hf id>, anthropic/<claude id> or openai/<gpt id>",
+        "--task",
+        required=True,
+        choices=["moleculenet", "retrosynthesis", "chemllmbench", "chemeval"],
     )
+    p.add_argument("--model", help="litellm id, e.g. hosted_vllm/Qwen/Qwen3-8B")
     p.add_argument("--config", help="YAML defaults; command-line flags win")
     p.add_argument("--out-root", default=None, help="default: outputs/ in the repo")
 
@@ -82,10 +91,10 @@ def build_parser() -> argparse.ArgumentParser:
     gen.add_argument("--thinking", action=argparse.BooleanOptionalAction, default=None)
     gen.add_argument(
         "--thinking-effort",
-        choices=effort_choices(),
+        choices=["low", "medium", "high", "max"],
         default=None,
-        help="required with --thinking; each model accepts the levels its vendor "
-        "documents (see chemberta4/model_profiles.py)",
+        help="reasoning_effort sent with --thinking; high and max both map to "
+        "Qwen3.8's xhigh, its most verbose level",
     )
     gen.add_argument(
         "--max-output-tokens",
@@ -97,42 +106,6 @@ def build_parser() -> argparse.ArgumentParser:
         "--workers", type=int, default=None, help="concurrent requests; vLLM batches them"
     )
     gen.add_argument("--limit", type=int, default=None)
-    # Sampling: unset flags take the model's recommended value for the thinking
-    # mode from chemberta4/model_profiles.py; a set flag always wins. Models that
-    # reject sampling parameters (gpt-6-luna, Claude) refuse these flags.
-    gen.add_argument(
-        "--temperature",
-        type=float,
-        default=None,
-        help="default: the model's recommended value; retrosynthesis pipeline/"
-        "autosolve use DeepRetro's per-attempt schedule unless this is set",
-    )
-    gen.add_argument("--top-p", type=float, default=None, help="default: the model's")
-    gen.add_argument("--top-k", type=int, default=None, help="default: the model's")
-    gen.add_argument("--min-p", type=float, default=None, help="default: the model's")
-    gen.add_argument(
-        "--presence-penalty", type=float, default=None, help="default: the model's"
-    )
-
-    closed = p.add_argument_group("Claude / GPT (anthropic/... and openai/... models)")
-    closed.add_argument(
-        "--realtime",
-        action="store_true",
-        default=None,
-        help="call the API directly instead of the Batch API (full price, immediate)",
-    )
-    closed.add_argument(
-        "--no-wait",
-        action="store_true",
-        default=None,
-        help="submit batches and exit; re-run the same command to collect and score",
-    )
-    closed.add_argument(
-        "--yes", "-y", action="store_true", default=None, help="skip the cost confirmation"
-    )
-    closed.add_argument(
-        "--max-cost", type=float, default=None, help="refuse to send above this estimated $"
-    )
 
     mol = p.add_argument_group("moleculenet")
     mol.add_argument("--datasets", default=None, help="comma-separated; default is all")
@@ -167,7 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
         "(default: Pistachio_100+, DeepRetro's default)",
     )
     retro.add_argument(
-        "--max-pathways",
+        "--top-k",
         type=int,
         default=None,
         help="autosolve mode: LLM pathways kept per molecule (default: 3, as DeepRetro's batch runner)",
@@ -198,6 +171,35 @@ def build_parser() -> argparse.ArgumentParser:
         help="few-shot example selection (default: random); selection tasks are zero-shot only",
     )
 
+    chemeval = p.add_argument_group("chemeval")
+    chemeval.add_argument(
+        "--modality",
+        choices=["text", "multimodal"],
+        default=None,
+        help="which ChemEval split to run (default: text); multimodal sends each row's "
+        "image with its query and needs a vision model",
+    )
+    chemeval.add_argument(
+        "--stage",
+        choices=["generate", "evaluate", "all"],
+        default=None,
+        help="generate writes results.jsonl, evaluate scores it, all does both (default: all)",
+    )
+    chemeval.add_argument(
+        "--judge-model",
+        default=None,
+        help="litellm id of the LLM judge: a hosted model (needs its API key, e.g. "
+        "$OPENAI_API_KEY) or a hosted_vllm/... id. ChemEval's LLM-rated tasks cannot be "
+        "scored without one, and multimodal answers are extracted with it. "
+        "'none' turns it off (default: gpt-4o-2024-08-06, the official judge)",
+    )
+    chemeval.add_argument(
+        "--judge-workers",
+        type=int,
+        default=None,
+        help="concurrent judge calls (default: 16, to stay under hosted rate limits)",
+    )
+
     obs = p.add_argument_group("observability")
     obs.add_argument(
         "--perf",
@@ -222,8 +224,8 @@ def resolve(args: argparse.Namespace, config: dict) -> argparse.Namespace:
     """Fill unset flags from the config file, then from the built-in defaults."""
     defaults = {
         "thinking": False,
-        "thinking_effort": None,
-        "workers": 64,
+        "thinking_effort": "medium",
+        "workers": None,
         "split": "test",
         "shots": None,
         "seeds": "0",
@@ -235,23 +237,18 @@ def resolve(args: argparse.Namespace, config: dict) -> argparse.Namespace:
         "data": None,
         "az_model": "Pistachio_100+",
         "az_workers": 4,
-        "max_pathways": 3,
+        "top_k": 3,
         "az_cache": None,
         "perf": False,
         "limit": None,
         "max_output_tokens": None,
-        "temperature": None,
-        "top_p": None,
-        "top_k": None,
-        "min_p": None,
-        "presence_penalty": None,
-        "realtime": False,
-        "no_wait": False,
-        "yes": False,
-        "max_cost": None,
         "wandb_project": None,
         "hf_repo": None,
         "tag": None,
+        "modality": "text",
+        "stage": "all",
+        "judge_model": DEFAULT_JUDGE_MODEL,
+        "judge_workers": 16,
     }
     for key, fallback in defaults.items():
         if getattr(args, key, None) is None:
@@ -266,23 +263,14 @@ def resolve(args: argparse.Namespace, config: dict) -> argparse.Namespace:
         args.model = config.get("model")
     if not args.model:
         sys.exit("--model is required (or set `model:` in --config)")
-    if args.model.startswith(("anthropic/", "openai/")) and args.perf:
-        sys.exit("--perf reads a vLLM server's /metrics; it does not apply to Claude/GPT")
-    # Checked once against the model's table entry, before any data is loaded
-    # or any request is sent.
-    args.sampling = Sampling(
-        temperature=args.temperature,
-        top_p=args.top_p,
-        top_k=args.top_k,
-        min_p=args.min_p,
-        presence_penalty=args.presence_penalty,
-    )
-    try:
-        args.thinking_effort = resolve_effort(
-            args.model, args.thinking, args.thinking_effort, sampling=args.sampling
-        )
-    except ValueError as exc:
-        sys.exit(str(exc))
+    if args.workers is None:
+        # vLLM batches whatever arrives, so many requests in flight is the point;
+        # a hosted API rate-limits instead, so ChemEval starts it lower. Rate-limit
+        # errors are retried with backoff either way.
+        hosted = args.task == "chemeval" and not str(args.model).lower().startswith("hosted_vllm/")
+        args.workers = 16 if hosted else 64
+    if args.workers < 1 or args.judge_workers < 1:
+        sys.exit("--workers and --judge-workers must be at least 1")
     if args.max_output_tokens is None:
         args.max_output_tokens = 16384 if args.thinking else 1024
     if args.out_root is None:
@@ -302,6 +290,10 @@ def main(argv: list[str] | None = None) -> None:
         from chemberta4.cli import run_chemllmbench
 
         run_chemllmbench(args)
+    elif args.task == "chemeval":
+        from chemberta4.cli import run_chemeval
+
+        run_chemeval(args)
     else:
         from chemberta4.cli import run_retrosynthesis
 
