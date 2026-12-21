@@ -43,6 +43,16 @@ az_workers: 4                # each worker loads its own AZ model and stock
 # subtasks: all              # task keys or groups, e.g. "property_prediction,smiles_to_iupac"
 # strategy: random           # random | scaffold
 
+# ChemEval (uses `limit` above too). The two stages share a run directory, so the
+# same config drives both: run it once with --stage generate and once with
+# --stage evaluate, or leave the default and do both in one go.
+# modality: text             # text | multimodal (multimodal needs a vision model)
+# stage: all                 # generate | evaluate | all
+# judge_model: gpt-4o-2024-08-06   # the default, needs OPENAI_API_KEY; `none` turns it off,
+#                                  # a hosted_vllm/... id uses a vLLM-served judge
+# judge_workers: 16               # concurrent judge calls
+# system_prompt: ""          # sent with every ChemEval query
+
 # Observability
 perf: false                  # scrape the server's /metrics during generation
 # wandb_project: chemberta4-eval

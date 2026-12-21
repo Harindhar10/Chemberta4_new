@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Evaluate a vLLM-served model on MoleculeNet, single-step retrosynthesis or ChemLLMBench.
+"""Evaluate a vLLM-served model on MoleculeNet, retrosynthesis, ChemLLMBench or ChemEval.
 
 Start the server first, in its own environment::
 
@@ -18,6 +18,22 @@ then point this at it::
 
     python scripts/evaluate.py --task chemllmbench \
         --model hosted_vllm/Qwen/Qwen3-8B --subtasks property_prediction --shots 0,10
+
+ChemEval has two entry points over one run directory, in either modality::
+
+    python scripts/evaluate.py --task chemeval --modality text \
+        --model hosted_vllm/Qwen/Qwen3-8B --stage generate
+
+    python scripts/evaluate.py --task chemeval --modality text \
+        --model hosted_vllm/Qwen/Qwen3-8B --stage evaluate
+
+The judge defaults to the official gpt-4o-2024-08-06 (needs OPENAI_API_KEY);
+``--judge-model none`` turns it off. ChemEval can also evaluate a hosted,
+closed-source model through litellm, with no server to start::
+
+    export OPENAI_API_KEY=...   # or ANTHROPIC_API_KEY for claude-* models
+    python scripts/evaluate.py --task chemeval --modality text \
+        --model gpt-4o-2024-08-06
 
 Every task is resumable: finished items are read back from the run's JSONL
 checkpoint and skipped, so an interrupted run is restarted with the same
@@ -41,6 +57,10 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path[:] = [p for p in sys.path if Path(p or ".").resolve() != Path(__file__).resolve().parent]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
+#: ChemEval's official judge; mirrored from chemberta4.tasks.chemeval.judge so
+#: --help does not have to import the package.
+DEFAULT_JUDGE_MODEL = "gpt-4o-2024-08-06"
+
 
 def load_config(path: str | None) -> dict:
     """Read a YAML config, or return an empty dict when none was given."""
@@ -58,7 +78,11 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
-    p.add_argument("--task", required=True, choices=["moleculenet", "retrosynthesis", "chemllmbench"])
+    p.add_argument(
+        "--task",
+        required=True,
+        choices=["moleculenet", "retrosynthesis", "chemllmbench", "chemeval"],
+    )
     p.add_argument("--model", help="litellm id, e.g. hosted_vllm/Qwen/Qwen3-8B")
     p.add_argument("--config", help="YAML defaults; command-line flags win")
     p.add_argument("--out-root", default=None, help="default: outputs/ in the repo")
@@ -147,6 +171,35 @@ def build_parser() -> argparse.ArgumentParser:
         help="few-shot example selection (default: random); selection tasks are zero-shot only",
     )
 
+    chemeval = p.add_argument_group("chemeval")
+    chemeval.add_argument(
+        "--modality",
+        choices=["text", "multimodal"],
+        default=None,
+        help="which ChemEval split to run (default: text); multimodal sends each row's "
+        "image with its query and needs a vision model",
+    )
+    chemeval.add_argument(
+        "--stage",
+        choices=["generate", "evaluate", "all"],
+        default=None,
+        help="generate writes results.jsonl, evaluate scores it, all does both (default: all)",
+    )
+    chemeval.add_argument(
+        "--judge-model",
+        default=None,
+        help="litellm id of the LLM judge: a hosted model (needs its API key, e.g. "
+        "$OPENAI_API_KEY) or a hosted_vllm/... id. ChemEval's LLM-rated tasks cannot be "
+        "scored without one, and multimodal answers are extracted with it. "
+        "'none' turns it off (default: gpt-4o-2024-08-06, the official judge)",
+    )
+    chemeval.add_argument(
+        "--judge-workers",
+        type=int,
+        default=None,
+        help="concurrent judge calls (default: 16, to stay under hosted rate limits)",
+    )
+
     obs = p.add_argument_group("observability")
     obs.add_argument(
         "--perf",
@@ -172,7 +225,7 @@ def resolve(args: argparse.Namespace, config: dict) -> argparse.Namespace:
     defaults = {
         "thinking": False,
         "thinking_effort": "medium",
-        "workers": 64,
+        "workers": None,
         "split": "test",
         "shots": None,
         "seeds": "0",
@@ -192,6 +245,10 @@ def resolve(args: argparse.Namespace, config: dict) -> argparse.Namespace:
         "wandb_project": None,
         "hf_repo": None,
         "tag": None,
+        "modality": "text",
+        "stage": "all",
+        "judge_model": DEFAULT_JUDGE_MODEL,
+        "judge_workers": 16,
     }
     for key, fallback in defaults.items():
         if getattr(args, key, None) is None:
@@ -206,6 +263,14 @@ def resolve(args: argparse.Namespace, config: dict) -> argparse.Namespace:
         args.model = config.get("model")
     if not args.model:
         sys.exit("--model is required (or set `model:` in --config)")
+    if args.workers is None:
+        # vLLM batches whatever arrives, so many requests in flight is the point;
+        # a hosted API rate-limits instead, so ChemEval starts it lower. Rate-limit
+        # errors are retried with backoff either way.
+        hosted = args.task == "chemeval" and not str(args.model).lower().startswith("hosted_vllm/")
+        args.workers = 16 if hosted else 64
+    if args.workers < 1 or args.judge_workers < 1:
+        sys.exit("--workers and --judge-workers must be at least 1")
     if args.max_output_tokens is None:
         args.max_output_tokens = 16384 if args.thinking else 1024
     if args.out_root is None:
@@ -225,6 +290,10 @@ def main(argv: list[str] | None = None) -> None:
         from chemberta4.cli import run_chemllmbench
 
         run_chemllmbench(args)
+    elif args.task == "chemeval":
+        from chemberta4.cli import run_chemeval
+
+        run_chemeval(args)
     else:
         from chemberta4.cli import run_retrosynthesis
 

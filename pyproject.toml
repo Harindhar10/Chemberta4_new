@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "chemberta4"
 version = "0.1.0"
-description = "Evaluation of open-source LLMs on MoleculeNet, single-step retrosynthesis and ChemLLMBench, served by vLLM"
+description = "Evaluation of open-source LLMs on MoleculeNet, single-step retrosynthesis, ChemLLMBench and ChemEval, served by vLLM"
 requires-python = ">=3.11"
 dependencies = [
     "pandas",
@@ -29,10 +29,21 @@ az = ["aizynthfinder"]
 # ChemLLMBench: scikit-learn scores the Yes/No tasks; the rest score molecule
 # captioning and design (BLEU/ROUGE/METEOR, Levenshtein, FCD).
 chemllmbench = ["scikit-learn", "evaluate", "Levenshtein", "rouge-score", "nltk", "fcd"]
+# ChemEval: `datasets` reads the benchmark from the Hub and pillow decodes the
+# multimodal images; selfies, nltk and py2opsin are what its copied metrics
+# need (py2opsin also needs a Java runtime, and reports Tanimoto as None
+# without one).
+chemeval = ["datasets", "pillow", "selfies", "nltk", "py2opsin"]
 dev = ["pytest"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+# ChemEval's judge prompts and the OPSIN jar its IUPAC metric shells out to are
+# data files, not modules, so they have to be named to be installed.
+[tool.setuptools.package-data]
+"chemberta4.tasks.chemeval.scoring" = ["judge_prompts.json"]
+"chemberta4.tasks.chemeval.scoring.metrics" = ["*.jar"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

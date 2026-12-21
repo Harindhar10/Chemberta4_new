@@ -45,7 +45,11 @@ def summary_keys(metrics: pd.DataFrame) -> dict[str, Any]:
     >>> summary_keys(df)
     {'bbbp/k0/random/accuracy': 0.5}
     """
-    groups = [c for c in ("dataset", "task", "k", "strategy", "seed") if c in metrics.columns]
+    groups = [
+        c
+        for c in ("dataset", "task", "file", "shot", "k", "strategy", "seed")
+        if c in metrics.columns
+    ]
     out: dict[str, Any] = {}
     for row in metrics.to_dict("records"):
         prefix = _prefix(row, groups)

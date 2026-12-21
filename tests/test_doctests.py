@@ -17,6 +17,9 @@ import pytest
 
 MODULES = [
     "chemberta4.evaluation.thinking",
+    "chemberta4.evaluation.backends",
+    "chemberta4.evaluation.backends.base",
+    "chemberta4.evaluation.backends.closed_source",
     "chemberta4.evaluation.hub",
     "chemberta4.tasks.retrosynthesis.run",
     "chemberta4.tasks.retrosynthesis.az",
@@ -24,6 +27,10 @@ MODULES = [
     "chemberta4.tasks.chemllmbench.data",
     "chemberta4.tasks.chemllmbench.registry",
     "chemberta4.tasks.chemllmbench.run",
+    "chemberta4.tasks.chemeval.data",
+    "chemberta4.tasks.chemeval.images",
+    "chemberta4.tasks.chemeval.run",
+    "chemberta4.tasks.chemeval.judge",
     "chemberta4.evaluation.reporting",
     "chemberta4.deepretro.one_step_eval",
     "chemberta4.deepretro.llm_helpers",

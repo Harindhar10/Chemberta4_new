@@ -1,9 +1,9 @@
 # chemberta4
 
 **chemberta4 is a library for benchmarking open-source models on chemistry, and for
-mid- and post-training them.** Today it evaluates models on three benchmarks:
-MoleculeNet, single-step retrosynthesis and ChemLLMBench. More is on the way: ChemEval and
-model training (see [Roadmap](#roadmap)).
+mid- and post-training them.** Today it evaluates models on four benchmarks:
+MoleculeNet, single-step retrosynthesis, ChemLLMBench and ChemEval. More is on the way:
+closed-source backends for the other tasks, and model training (see [Roadmap](#roadmap)).
 
 **How it works, in three steps:**
 
@@ -82,6 +82,33 @@ scaffold similarity.
   (`pip install -e '.[chemllmbench]'`). FCD also needs `fcd` to be importable, otherwise
   it is NaN.
 
+### ChemEval: 100+ chemistry tasks, text and multimodal
+
+A four-level chemistry benchmark, ported from its official evaluation scripts. The model
+answers one question per dataset row; the row's task file decides which metric scores it.
+The multimodal split sends an image with each question, so it needs a vision model.
+
+| Level | Dimensions | Example task codes |
+| --- | --- | --- |
+| Advanced Knowledge Question Answering | ObjQA, SubjQA | `MCTask`, `FBTask`, `CalcTask`, `MSQA` |
+| Literature Understanding | InfoE, InducGen, MNR | `CNER`, `AbsGen`, `2DMolR` |
+| Molecular Understanding | MNGen, MNTrans, MPP, MolDesc | `IUPAC2SMILES`, `MolPC`, `MolPR` |
+| Scientific Knowledge Deduction | ReSyn, RCRec, ROP, RMA | `PathRec`, `CatRec`, `YPred`, `IMDer` |
+
+- **Two entry points:** `--stage generate` sends the questions and writes
+  `results.jsonl`; `--stage evaluate` scores that file. `--stage all` (the default) does
+  both. The two stages share a run directory and nothing else.
+- **One pipeline for both modalities:** `--modality text|multimodal` picks the split. The
+  records both write have the same fields, so the scores are read the same way.
+- **Scores:** each task file reports its own metric (Accuracy, F1, NRMSE, Tanimoto, L2,
+  BLEU, Exact Match or LLM Score). `summary.json` rolls them up by level and dimension, on
+  the paper's scale.
+- **An LLM judge** rates the open-ended tasks and extracts every multimodal answer, as the
+  official pipeline does. It defaults to the official `gpt-4o-2024-08-06` (needs
+  `OPENAI_API_KEY`); with `--judge-model none` the rated tasks are skipped and the rest
+  are scored with a note. See [CHEMEVAL.md](CHEMEVAL.md).
+- **The `chemeval` extra** is needed to run it (`pip install -e '.[chemeval]'`).
+
 ### Comparable with earlier results
 
 MoleculeNet and retrosynthesis use the same prompts and metrics as the earlier Claude/GPT
@@ -89,7 +116,8 @@ and DeepRetro runs, so a model evaluated here can be compared directly with thos
 The DeepRetro code this needs is copied into `src/chemberta4/deepretro/`, not installed. See
 [DEEPRETRO.md](DEEPRETRO.md). In the same way, ChemLLMBench's prompts, parsers and metrics
 are copied from its reference implementation (see [CHEMLLMBENCH.md](CHEMLLMBENCH.md)), so
-scores line up with that repository's leaderboard.
+scores line up with that repository's leaderboard, and ChemEval's task tables, extractors
+and metrics are copied from its official scripts (see [CHEMEVAL.md](CHEMEVAL.md)).
 
 ## Glossary
 
@@ -125,6 +153,9 @@ vLLM and the evaluation code share one environment. The optional extras:
 - `score`: installs deepchem. It is needed to build the MoleculeNet splits and to compute
   ROC-AUC and RMSE.
 - `chemllmbench`: scikit-learn plus the caption and design metrics for ChemLLMBench.
+- `chemeval`: `datasets` and pillow to read ChemEval from the Hub, plus the metrics it
+  scores with. Its IUPAC metric shells out to OPSIN and needs a Java runtime; without one
+  that one metric is `null` and the rest still run.
 - `wandb`: optional logging to Weights & Biases.
 - `hub`: only needed to publish results to the Hugging Face Hub.
 - `dev`: tests.
@@ -139,6 +170,9 @@ python scripts/prepare_data.py --task moleculenet      # DeepChem scaffold split
 python scripts/prepare_data.py --task retrosynthesis   # copies USPTO-50k test sets
 python scripts/prepare_data.py --task chemllmbench     # downloads ChemLLMBench sources
 ```
+
+ChemEval needs no preparation step: it is read from the Hub
+(`Ooo1/ChemEval`) as the run goes, into the usual Hugging Face cache.
 
 MoleculeNet writes to `data/processed/`, which is gitignored.
 
@@ -188,6 +222,8 @@ Each run writes to `outputs/<task>/<run>/`:
 | `tasks/<group>.jsonl` | The same records, one file per finished group: ChemLLMBench `<subtask>_k<k>_<strategy>`, MoleculeNet `<dataset>_k<k>_seed<seed>`, retrosynthesis `mols_00000-00099` (100 molecules each). Each file is written as soon as its group's last answer lands. |
 | `results.csv` | Per-molecule results as a table. |
 | `predictions/` | ChemLLMBench: one CSV of raw answers and parsed predictions per task, k and strategy. |
+| `per_file_scores.json` | ChemEval: one entry per task file, with its metrics and notes. |
+| `judge_cache.jsonl` | ChemEval: the judge's replies, so re-scoring does not call it again. |
 | `metrics.csv` / `summary.json` | The final scores. |
 | `perf.json` | Server throughput and latency (only with `--perf`). |
 
@@ -200,6 +236,9 @@ Each run writes to `outputs/<task>/<run>/`:
 | `--shots 0,5,20` | MoleculeNet: number of examples in the prompt. |
 | `--seeds 0,1,2` | MoleculeNet: repeat with different example draws. |
 | `--subtasks bbbp,name_prediction` | ChemLLMBench: task keys or groups (default: all). |
+| `--modality text\|multimodal` | ChemEval: which split to run (default: text). |
+| `--stage generate\|evaluate\|all` | ChemEval: answer the questions, score the answers, or both. |
+| `--judge-model ID` | ChemEval: the LLM judge its open-ended tasks need (default `gpt-4o-2024-08-06`, `none` to turn off). |
 | `--strategy random\|scaffold` | ChemLLMBench: how few-shot examples are chosen. |
 | `--mode raw\|pipeline\|autosolve` | Retrosynthesis: how answers are produced (see below). |
 | `--prompt deepretro\|ether0` | Retrosynthesis: which prompt to use. |
@@ -397,9 +436,12 @@ src/chemberta4/
   tasks/moleculenet/          config, data, prompts, metrics, run
   tasks/retrosynthesis/       data, run, autosolve, AiZynthFinder wrapper
   tasks/chemllmbench/         copied task families, registry, run; see CHEMLLMBENCH.md
+  tasks/chemeval/             data, images, generate/evaluate stages, judge
+    scoring/                  copied task tables, extractors, metrics; see CHEMEVAL.md
   evaluation/
     backends/base.py          ModelBackend.generate() -> Response
     backends/vllm_server.py   client for the vLLM OpenAI-compatible server
+    backends/closed_source.py client for hosted APIs through litellm (ChemEval only)
     runner.py                 resumable, threaded generation loop
     thinking.py               splits a reasoning trace from the answer
     perf.py                   reads vLLM /metrics during a run
@@ -415,8 +457,9 @@ tests/                        pytest suite
 
 Coming next:
 
-- **ChemEval**.
-- **Closed-source backends** for Claude and GPT.
+- **Closed-source backends** for MoleculeNet and ChemLLMBench. ChemEval already
+  takes a hosted model (and uses GPT-4o as its judge) through
+  `backends/closed_source.py`.
 - **Model training**: mid- and post-training of open-source models.
 
 The repository map artifact covers the intended shape.

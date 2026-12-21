@@ -29,6 +29,7 @@ RUN_FILES = (
     "metrics.csv",
     "summary.json",
     "summary.txt",
+    "per_file_scores.json",
     "perf.json",
     "run_config.json",
 )
@@ -38,8 +39,8 @@ CARD_TEMPLATE = """\
 # chemberta4 evaluations
 
 Raw generations and scores from evaluating open-source LLMs, served by vLLM, on
-MoleculeNet property prediction, USPTO-50k single-step retrosynthesis and
-ChemLLMBench.
+MoleculeNet property prediction, USPTO-50k single-step retrosynthesis,
+ChemLLMBench and ChemEval.
 
 Each run lives under `<task>/<run_id>/`:
 
@@ -195,6 +196,33 @@ def chemllmbench_metrics_md(metrics: Any) -> str:
         for r in metrics[metrics["primary"]].itertuples()
     ]
     return md_table(rows, ["task", "k", "strategy", "metric", "value", "n", "parse fail rate"])
+
+
+def chemeval_metrics_md(metrics: Any) -> str:
+    """The primary metric of each ChemEval task code, averaged over its files.
+
+    ``metrics`` is the long frame from the ChemEval ``evaluate_run``. A task
+    code can be made of several task files (MolPC is BBBP, ClinTox, HIV and
+    SIDER), and the card shows the same unweighted mean over them that
+    ``summary.json`` reports.
+
+    >>> import pandas as pd
+    >>> df = pd.DataFrame({"task": ["MolPC"] * 2, "file": ["BBBP [0shot]", "HIV [0shot]"],
+    ...     "shot": ["0shot"] * 2, "metric": ["Accuracy"] * 2, "value": [0.4, 0.6],
+    ...     "primary": [True, True], "n": [50, 50]})
+    >>> print(chemeval_metrics_md(df))
+    | task | shot | metric | value | files | n |
+    | --- | --- | --- | --- | --- | --- |
+    | MolPC | 0shot | Accuracy | 0.5 | 2 | 100 |
+    """
+    if metrics is None or metrics.empty:
+        return "_No scored results._"
+    head = metrics[metrics["primary"]]
+    rows = [
+        (task, shot, group["metric"].iloc[0], group["value"].mean(), len(group), int(group["n"].sum()))
+        for (task, shot), group in head.groupby(["task", "shot"], sort=True)
+    ]
+    return md_table(rows, ["task", "shot", "metric", "value", "files", "n"])
 
 
 def retrosynthesis_metrics_md(summary: dict[str, Any]) -> str:
