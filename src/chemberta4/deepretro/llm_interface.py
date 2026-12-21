@@ -1,6 +1,6 @@
 # Copied from DeepRetro: deepretro/utils/llm_interface.py
-# Commit bf9acf0 (2026-10-30). Only import paths were rewritten.
-# Do not edit by hand; see DEEPRETRO.md to re-sync.
+# Commit bf9acf0 (2026-10-30). Import paths rewritten, plus local edits
+# listed in DEEPRETRO.md ("Edits since the copy"). Record any new edit there.
 """Provider-specific LLM interfaces for DeepRetro retrosynthesis calls."""
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ import json
 import re
 import time
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import structlog
@@ -19,6 +19,7 @@ from chemberta4.deepretro.llm_helpers import (
     ChatMessage,
     ModelSelection,
     PromptMode,
+    Sampling,
     ThinkingEffort,
     build_completion_params,
     coerce_response_text,
@@ -42,7 +43,7 @@ from chemberta4.deepretro.prompts import (
     USER_PROMPT,
     USER_PROMPT_DEEPSEEK,
     USER_PROMPT_DEEPSEEK_V4,
-    USER_PROMPT_OPENAI,
+    USER_PROMPT_OPENAI_NO_PREAMBLE,
     USER_PROMPT_V4,
 )
 
@@ -59,8 +60,8 @@ ETHER0_ANSWER_END_TAG = "<|answer_end|>"
 PROMPT_CONFIG = {
     ("deepseek", "standard"): (SYS_PROMPT_DEEPSEEK, USER_PROMPT_DEEPSEEK, 16384),
     ("deepseek", "advanced"): (SYS_PROMPT_V4, USER_PROMPT_DEEPSEEK_V4, 16384),
-    ("openai", "standard"): (SYS_PROMPT_OPENAI, USER_PROMPT_OPENAI, 16384),
-    ("openai", "advanced"): (SYS_PROMPT_OPENAI, USER_PROMPT_OPENAI, 16384),
+    ("openai", "standard"): (SYS_PROMPT_OPENAI, USER_PROMPT_OPENAI_NO_PREAMBLE, 16384),
+    ("openai", "advanced"): (SYS_PROMPT_OPENAI, USER_PROMPT_OPENAI_NO_PREAMBLE, 16384),
     ("default", "standard"): (SYS_PROMPT, USER_PROMPT, 16384),
     ("default", "advanced"): (SYS_PROMPT_V4, USER_PROMPT_V4, 16384),
 }
@@ -77,33 +78,37 @@ class LLMRequest:
     model : str
         LiteLLM model identifier, optionally suffixed with ``:adv``.
     temperature : float, optional
-        Sampling temperature.
+        Sampling temperature chosen by the caller (DeepRetro's retry
+        schedule). ``None``: the model's table value.
     messages : list[ChatMessage], optional
         Explicit chat messages. When provided, prompt construction is skipped.
     prompt_mode : {"standard", "advanced"}, optional
         Prompt-mode override.
     enable_thinking : bool, optional
         Whether provider-supported reasoning controls should be sent.
-    thinking_effort : {"low", "medium", "high", "max"}, optional
-        Provider reasoning effort when supported.
+    thinking_effort : {"low", "medium", "high", "xhigh", "max"}, optional
+        Reasoning effort; required with thinking on.
     max_output_tokens : int, optional
         Output token override.
+    sampling : Sampling, optional
+        Command-line sampling; wins over ``temperature`` and the table.
 
     Examples
     --------
-    >>> request = LLMRequest("CCO", "openai/gpt-4o-mini", max_output_tokens=16)
+    >>> request = LLMRequest("CCO", "openai/gpt-6-luna", max_output_tokens=16)
     >>> (request.molecule, request.temperature, request.enable_thinking)
-    ('CCO', 0.0, True)
+    ('CCO', None, True)
     """
 
     molecule: str
     model: str
-    temperature: float = 0.0
+    temperature: float | None = None
     messages: list[ChatMessage] | None = None
     prompt_mode: PromptMode | None = None
     enable_thinking: bool = True
-    thinking_effort: ThinkingEffort = "medium"
+    thinking_effort: ThinkingEffort | None = None
     max_output_tokens: int | None = None
+    sampling: Sampling | None = None
 
 
 @dataclass(frozen=True)
@@ -123,6 +128,11 @@ class LLMResponse:
     reasoning_tokens : int or None
         Reasoning token count from the usage block, or ``None`` when the
         server does not report one.
+    usage : dict
+        ``input_tokens``, ``output_tokens``, ``reasoning_tokens`` and
+        ``reasoning_chars`` for a successful call; empty when the call failed.
+    stop_reason : str or None
+        The provider's ``finish_reason`` (``stop``, ``length``, ...).
 
     Examples
     --------
@@ -135,6 +145,8 @@ class LLMResponse:
     text: str
     reasoning: str = ""
     reasoning_tokens: int | None = None
+    usage: dict[str, Any] = field(default_factory=dict)
+    stop_reason: str | None = None
 
 
 def build_addon_prompt(molecule: str) -> str:
@@ -227,7 +239,7 @@ class LLMInterface(ABC):
             user_content = f"{user_content}\n\n{addon}"
 
         return [
-            {"role": "system", "content": sys_prompt + addon},
+            {"role": "system", "content": sys_prompt},
             {"role": "user", "content": user_content},
         ]
 
@@ -252,7 +264,8 @@ class LLMInterface(ABC):
 
         Examples
         --------
-        >>> request = LLMRequest("CCO", "openai/gpt-4o-mini", max_output_tokens=16)
+        >>> request = LLMRequest("CCO", "openai/gpt-6-luna", max_output_tokens=16,
+        ...                      enable_thinking=False)
         >>> params = create_llm_interface(request.model).build_completion_params(
         ...     request,
         ...     [{"role": "user", "content": "Reply OK"}],
@@ -269,6 +282,7 @@ class LLMInterface(ABC):
             temperature=request.temperature,
             enable_thinking=request.enable_thinking,
             thinking_effort=request.thinking_effort,
+            sampling=request.sampling,
             metadata=langfuse_metadata(
                 {"task": "retrosynthesis"}, stage="retrosynthesis"
             ),
@@ -345,11 +359,30 @@ class LLMInterface(ABC):
                 logger.debug(
                     "Received LLM response", response_length=len(response_text)
                 )
+                finish_reason = getattr(response.choices[0], "finish_reason", None)
+                if not response_text and finish_reason == "length":
+                    logger.warning(
+                        "Empty LLM response: output token budget exhausted",
+                        model=self.selection.completion_model,
+                        max_output_tokens=params.get(
+                            self.selection.output_token_param
+                        ),
+                        reasoning_tokens=reasoning_token_count(response),
+                    )
+                usage = getattr(response, "usage", None)
+                reasoning_tokens = reasoning_token_count(response)
                 return LLMResponse(
                     status_code=200,
                     text=response_text,
                     reasoning=reasoning,
-                    reasoning_tokens=reasoning_token_count(response),
+                    reasoning_tokens=reasoning_tokens,
+                    usage={
+                        "input_tokens": getattr(usage, "prompt_tokens", 0) or 0,
+                        "output_tokens": getattr(usage, "completion_tokens", 0) or 0,
+                        "reasoning_tokens": reasoning_tokens,
+                        "reasoning_chars": len(reasoning or ""),
+                    },
+                    stop_reason=finish_reason,
                 )
             except Exception as exc:
                 last_error = str(exc)

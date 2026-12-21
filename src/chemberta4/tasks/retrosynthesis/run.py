@@ -33,7 +33,11 @@ Generation is resumable; see :mod:`chemberta4.evaluation.runner`.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
+
+from chemberta4.evaluation.backends.base import usage_fields
+from chemberta4.model_profiles import Sampling
 
 ETHER0_RETRO_PROMPT = (
     "Suggest a commercially feasible one-step route to synthesize {smiles}. "
@@ -79,24 +83,34 @@ def generate_one(
     mode: str = "raw",
     prompt: str = "deepretro",
     thinking: bool = False,
-    thinking_effort: str = "medium",
+    thinking_effort: str | None = None,
     max_output_tokens: int = 1024,
     stability_check: bool = False,
     hallucination_check: bool = False,
     top_k: int = 3,
+    sampling: Sampling | None = None,
 ) -> dict[str, Any]:
     """Run one molecule and return its record.
 
     Imported lazily because the copied LLM modules pull in litellm, rdkit and
     structlog; a ``--help`` or a data-preparation run should not pay for that.
-    ``top_k`` caps the proposals in ``autosolve`` mode only.
+    ``top_k`` caps the proposals in ``autosolve`` mode only. ``sampling`` holds
+    the command-line sampling flags; unset fields take the model's recommended
+    values (:mod:`chemberta4.model_profiles`).
 
-    ``raw`` records carry ``raw`` (the response text). ``pipeline`` and ``autosolve``
-    records carry the parsed ``proposals`` plus, for tracing:
+    Every record carries a UTC ``timestamp`` and the token counts of
+    :func:`~chemberta4.evaluation.backends.base.usage_fields` (``input_tokens``,
+    ``output_tokens``, ``reasoning_tokens``, ``total_tokens``, ...). In ``pipeline``
+    and ``autosolve`` they are summed over all attempts (:func:`sum_usage`).
+
+    ``raw`` records carry ``raw`` (the response text) and ``stop_reason``.
+    ``pipeline`` and ``autosolve`` records carry the parsed ``proposals`` plus, for
+    tracing:
 
     ``attempts``
         One entry per ``llm_pipeline`` try (``attempt``, ``temperature``, ``model``,
-        ``status``, ``raw``), including the failed retries.
+        ``status``, ``raw``, ``stop_reason``, token counts, ``timestamp``), including
+        the failed retries.
     ``explanations``, ``confidence``
         As ``llm_pipeline`` returned them, aligned with its pathways.
     ``llm_pathways`` (``autosolve`` only)
@@ -115,24 +129,37 @@ def generate_one(
         "thinking_effort": thinking_effort if thinking else None,
         "mode": mode,
         "prompt": prompt,
+        "stability_check": stability_check,
+        "hallucination_check": hallucination_check,
         "input": smiles,
-        "output": row["output"],
+        "ground_truth": row["output"],
         # The prompt as sent: ``messages`` if given, else DeepRetro's default pair.
         "messages": build_messages(smiles, model, messages=messages),
     }
 
+
     if mode == "raw":
-        # Temperature 1.0 is DeepRetro's own setting for this evaluation.
+        # No caller temperature: the command line's, else the model's recommended
+        # one (DeepRetro's own setting for this evaluation was 1.0).
+        usage: dict[str, Any] = {}
         status, text = call_LLM(
             smiles,
             model=model,
             messages=messages,
-            temperature=1.0,
             enable_thinking=thinking,
             thinking_effort=thinking_effort,
             max_output_tokens=max_output_tokens,
+            usage=usage,
+            sampling=sampling,
         )
-        return {**record, "call_status": status, "raw": text}
+        return {
+            **record,
+            "call_status": status,
+            "raw": text,
+            "stop_reason": usage.get("stop_reason"),
+            **usage_fields(usage),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
 
     if mode == "autosolve":
         from chemberta4.deepretro.utils_molecule import canonicalize
@@ -161,6 +188,7 @@ def generate_one(
             stability_check=stability_check,
             hallucination_check=False,
             trace=attempts,
+            sampling=sampling,
         )
         # ``explanations`` and ``confidence`` line up with these pathways, not with
         # the ranked, capped ``proposals`` below.
@@ -178,6 +206,8 @@ def generate_one(
             "llm_pathways": llm_pathways,
             "explanations": explanations,
             "confidence": confidence,
+            **sum_usage(attempts),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
     attempts = []
@@ -191,6 +221,7 @@ def generate_one(
         stability_check=stability_check,
         hallucination_check=hallucination_check,
         trace=attempts,
+        sampling=sampling,
     )
     return {
         **record,
@@ -199,6 +230,87 @@ def generate_one(
         "attempts": attempts,
         "explanations": explanations,
         "confidence": confidence,
+        **sum_usage(attempts),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def sum_usage(attempts: list[dict[str, Any]]) -> dict[str, Any]:
+    """Token counts for a molecule: the sum over its ``llm_pipeline`` attempts.
+
+    ``reasoning_tokens`` is ``None`` unless some attempt reported it, so a
+    server that never reports reasoning is not shown as reasoning 0 tokens.
+
+    Examples
+    --------
+    >>> s = sum_usage([{"input_tokens": 10, "output_tokens": 5, "reasoning_tokens": None},
+    ...                {"input_tokens": 10, "output_tokens": 7, "reasoning_tokens": 3}])
+    >>> s["input_tokens"], s["output_tokens"], s["total_tokens"], s["reasoning_tokens"]
+    (20, 12, 32, 3)
+    >>> sum_usage([{"status": 200}])["reasoning_tokens"] is None
+    True
+    """
+    totals: dict[str, Any] = {
+        key: sum(a.get(key) or 0 for a in attempts)
+        for key in (
+            "input_tokens", "output_tokens", "reasoning_chars",
+            "cache_read_tokens", "cache_write_tokens",
+        )
+    }
+    reported = [a["reasoning_tokens"] for a in attempts if a.get("reasoning_tokens") is not None]
+    totals["reasoning_tokens"] = sum(reported) if reported else None
+    return usage_fields(totals)
+
+
+def raw_messages(row: Any, *, model: str, prompt: str = "deepretro") -> list[dict[str, Any]]:
+    """The ``raw``-mode prompt for one molecule, as DeepRetro builds it for ``model``.
+
+    Used for Claude and GPT, whose ``raw`` runs go through the closed backends
+    (and the Batch API) instead of DeepRetro's own litellm call.
+    """
+    from chemberta4.deepretro.llm import build_messages
+
+    smiles = row["input"]
+    return build_messages(smiles, model, messages=prompt_messages(prompt, smiles))
+
+
+def raw_record(
+    row: Any,
+    mol_no: int,
+    messages: list[dict[str, Any]],
+    response: Any,
+    *,
+    model: str,
+    prompt: str = "deepretro",
+    thinking: bool = False,
+    thinking_effort: str | None = None,
+    stability_check: bool = False,
+    hallucination_check: bool = False,
+) -> dict[str, Any]:
+    """The ``raw``-mode record for one closed-model response.
+
+    Same fields as :func:`generate_one` in ``raw`` mode, plus token usage and cost.
+    ``stability_check`` and ``hallucination_check`` are recorded as configured;
+    ``raw`` mode applies neither.
+    """
+    return {
+        "mol_no": mol_no,
+        "model_id": model,
+        "thinking": thinking,
+        "thinking_effort": thinking_effort if thinking else None,
+        "mode": "raw",
+        "prompt": prompt,
+        "stability_check": stability_check,
+        "hallucination_check": hallucination_check,
+        "input": row["input"],
+        "ground_truth": row["output"],
+        "messages": messages,
+        "call_status": 200 if response.ok else response.status,
+        "raw": response.text,
+        "reasoning": response.reasoning,
+        "stop_reason": response.stop_reason or None,
+        **usage_fields(response.usage),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -228,7 +340,7 @@ def run_name(
     mode: str = "raw",
     prompt: str = "deepretro",
     thinking: bool = False,
-    thinking_effort: str = "medium",
+    thinking_effort: str | None = None,
     az_model: str | None = None,
     stability_check: bool = True,
     hallucination_check: bool = True,
@@ -243,8 +355,9 @@ def run_name(
     --------
     >>> run_name("uspto_50k_test_250", "hosted_vllm/Qwen/Qwen3-8B")
     'uspto_50k_test_250_Qwen3-8B_raw'
-    >>> run_name("d", "m/Model", mode="pipeline", thinking=True, prompt="ether0")
-    'd_Model_think_medium_pipeline_ether0prompt'
+    >>> run_name("d", "m/Model", mode="pipeline", thinking=True, thinking_effort="xhigh",
+    ...          prompt="ether0")
+    'd_Model_think_xhigh_pipeline_ether0prompt'
     >>> run_name("d", "m/Model", mode="autosolve", az_model="Pistachio_100+")
     'd_Model_autosolve_Pistachio_100+'
     >>> run_name("d", "m/Model", mode="autosolve", az_model="USPTO",

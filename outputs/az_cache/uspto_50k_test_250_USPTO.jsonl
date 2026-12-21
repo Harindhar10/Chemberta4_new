@@ -1,0 +1,250 @@
+{"mol_no": 25, "solved": true, "n_routes": 1, "proposals": [], "error": null, "seconds": 0.0}
+{"mol_no": 5, "solved": true, "n_routes": 8, "proposals": [["Cc1nc(C=O)c[nH]1", "CCCI"]], "error": null, "seconds": 14.81}
+{"mol_no": 1, "solved": true, "n_routes": 5, "proposals": [["CC(C)=CCBr", "Sc1ccc(Br)cc1"]], "error": null, "seconds": 17.33}
+{"mol_no": 24, "solved": true, "n_routes": 7, "proposals": [["O=C1CSC(=S)N1", "N#Cc1ccc(Oc2ccc(C=O)cc2F)c(C(F)(F)F)c1"]], "error": null, "seconds": 17.4}
+{"mol_no": 8, "solved": true, "n_routes": 8, "proposals": [["CN(C)C=O", "CC1(c2cncc(Br)c2)OCCO1"]], "error": null, "seconds": 19.28}
+{"mol_no": 14, "solved": true, "n_routes": 14, "proposals": [["CCCCBr", "O=C1NC(=O)C(=Cc2cccs2)N1"]], "error": null, "seconds": 19.33}
+{"mol_no": 2, "solved": true, "n_routes": 14, "proposals": [["CN(C)C=O", "CCC1(c2cccs2)OCCO1"]], "error": null, "seconds": 20.69}
+{"mol_no": 20, "solved": true, "n_routes": 12, "proposals": [["CCCC(=O)O", "Cc1cc(-c2ccco2)cc(N)c1N"]], "error": null, "seconds": 20.48}
+{"mol_no": 27, "solved": true, "n_routes": 5, "proposals": [["COc1ccc(B(O)O)cc1", "Brc1cc2ncnc(Nc3ccc4[nH]ccc4c3)c2s1"]], "error": null, "seconds": 20.55}
+{"mol_no": 23, "solved": true, "n_routes": 5, "proposals": [["CCC(=O)c1ccccc1Br"]], "error": null, "seconds": 20.87}
+{"mol_no": 31, "solved": true, "n_routes": 8, "proposals": [["O=C1CCC(=O)N1Br", "CCCCCc1c(-c2ccc3cc(OCC#N)ccc3c2)n(Cc2ccccc2)c2ccccc12"]], "error": null, "seconds": 20.78}
+{"mol_no": 28, "solved": true, "n_routes": 8, "proposals": [["Oc1ccc(CCNCc2ccccc2)cc1", "c1ccc(COc2ccc(OC[C@@H]3CO3)cc2)cc1"]], "error": null, "seconds": 21.29}
+{"mol_no": 3, "solved": true, "n_routes": 11, "proposals": [["O=C1Nc2ccccc2C1(O)c1cc(Br)ccc1O"]], "error": null, "seconds": 21.49}
+{"mol_no": 15, "solved": true, "n_routes": 8, "proposals": [["O=C1CCC(=O)N1Br", "Cc1ccccc1N(C)S(C)(=O)=O"]], "error": null, "seconds": 21.5}
+{"mol_no": 17, "solved": true, "n_routes": 6, "proposals": [["CC#CCO", "CCNc1cc(Cl)ncn1"]], "error": null, "seconds": 21.69}
+{"mol_no": 38, "solved": true, "n_routes": 23, "proposals": [["Nc1ccc(O)cc1", "Clc1ncccc1-c1ccncc1"]], "error": null, "seconds": 2.06}
+{"mol_no": 40, "solved": true, "n_routes": 8, "proposals": [["NC(N)=S", "COc1ccc(C(=O)CBr)cc1"]], "error": null, "seconds": 1.97}
+{"mol_no": 41, "solved": true, "n_routes": 6, "proposals": [["COCCl", "Oc1cccc(I)c1"]], "error": null, "seconds": 2.1}
+{"mol_no": 0, "solved": true, "n_routes": 9, "proposals": [["CS(=O)c1cccc(B(O)O)c1", "CC(C)(C)[Si](C)(C)OCCOc1ccc(C=O)nc1Cl"]], "error": null, "seconds": 23.18}
+{"mol_no": 47, "solved": true, "n_routes": 12, "proposals": [["O=Cc1csnn1", "COc1ccc(CN)c(OC)c1"]], "error": null, "seconds": 1.21}
+{"mol_no": 16, "solved": true, "n_routes": 5, "proposals": [["c1ccc2c(c1)CCNC2", "Cc1c(C)n(Cc2ccccc2)c2c(Br)nccc12"]], "error": null, "seconds": 23.82}
+{"mol_no": 34, "solved": false, "n_routes": 7, "proposals": [], "error": null, "seconds": 7.94}
+{"mol_no": 45, "solved": true, "n_routes": 5, "proposals": [["O=C1CCc2ccccc2N1", "Ic1ccccc1"]], "error": null, "seconds": 3.79}
+{"mol_no": 7, "solved": false, "n_routes": 6, "proposals": [], "error": null, "seconds": 25.56}
+{"mol_no": 29, "solved": false, "n_routes": 7, "proposals": [], "error": null, "seconds": 25.08}
+{"mol_no": 10, "solved": true, "n_routes": 5, "proposals": [["CC1(C)CC(=O)CC(C)(C)O1"]], "error": null, "seconds": 25.9}
+{"mol_no": 35, "solved": true, "n_routes": 7, "proposals": [["O=c1cc(C2CCN(Cc3ccccc3)CC2)n2nc3cccc(-c4ccc(C(F)(F)F)cc4)c3c2[nH]1"]], "error": null, "seconds": 7.91}
+{"mol_no": 11, "solved": true, "n_routes": 5, "proposals": [["O=C1OC(=O)C2=C1CCCC2", "C#CCN1C(=O)C(F)(F)Oc2cc(F)c(N)cc21"]], "error": null, "seconds": 26.54}
+{"mol_no": 36, "solved": true, "n_routes": 7, "proposals": [["Cc1cc2c(cc1C)C(=O)CC2"]], "error": null, "seconds": 7.36}
+{"mol_no": 18, "solved": false, "n_routes": 8, "proposals": [], "error": null, "seconds": 25.61}
+{"mol_no": 22, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 26.26}
+{"mol_no": 9, "solved": false, "n_routes": 7, "proposals": [], "error": null, "seconds": 26.35}
+{"mol_no": 19, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 26.71}
+{"mol_no": 4, "solved": false, "n_routes": 10, "proposals": [], "error": null, "seconds": 26.76}
+{"mol_no": 12, "solved": false, "n_routes": 6, "proposals": [], "error": null, "seconds": 27.68}
+{"mol_no": 51, "solved": true, "n_routes": 6, "proposals": [["NC1Cc2ccccc2C1", "Clc1ncnc2ccsc12"]], "error": null, "seconds": 3.92}
+{"mol_no": 67, "solved": true, "n_routes": 1, "proposals": [], "error": null, "seconds": 0.0}
+{"mol_no": 33, "solved": false, "n_routes": 7, "proposals": [], "error": null, "seconds": 13.05}
+{"mol_no": 6, "solved": true, "n_routes": 5, "proposals": [["Cc1cccc(N2CCNCC2)c1C", "CC(C)(C)n1nc(CCCCl)cc1-c1ccccc1"]], "error": null, "seconds": 22.71}
+{"mol_no": 21, "solved": false, "n_routes": 7, "proposals": [], "error": null, "seconds": 28.48}
+{"mol_no": 30, "solved": true, "n_routes": 16, "proposals": [["N#Cc1ccc(-c2cnc3cnc(Cl)cn23)cc1", "Cc1ccc(S(=O)(=O)N2CCN(C)CC2)cc1"]], "error": null, "seconds": 28.0}
+{"mol_no": 50, "solved": true, "n_routes": 12, "proposals": [["ClCCc1ccccc1", "Oc1ccc(N2CCNCC2)cc1"]], "error": null, "seconds": 5.6}
+{"mol_no": 56, "solved": true, "n_routes": 22, "proposals": [["COc1ccc(B(O)O)cc1", "Brc1ccccc1"]], "error": null, "seconds": 3.02}
+{"mol_no": 58, "solved": true, "n_routes": 8, "proposals": [["BrCC1CCOCC1", "c1ccc2ncc(Nc3ncnc4c3CNC4)cc2c1"]], "error": null, "seconds": 3.09}
+{"mol_no": 61, "solved": true, "n_routes": 21, "proposals": [["CSc1ccc([N+](=O)[O-])nc1"]], "error": null, "seconds": 3.0}
+{"mol_no": 39, "solved": false, "n_routes": 6, "proposals": [], "error": null, "seconds": 8.8}
+{"mol_no": 48, "solved": false, "n_routes": 8, "proposals": [], "error": null, "seconds": 7.74}
+{"mol_no": 44, "solved": false, "n_routes": 9, "proposals": [], "error": null, "seconds": 9.3}
+{"mol_no": 43, "solved": true, "n_routes": 5, "proposals": [["Cn1cc(-c2cc([N+](=O)[O-])ccc2Oc2ccc(F)cc2)c2cc[nH]c2c1=O"]], "error": null, "seconds": 9.73}
+{"mol_no": 46, "solved": true, "n_routes": 7, "proposals": [["CCCCCCCCC(=O)CCCc1c[nH]nn1"]], "error": null, "seconds": 9.09}
+{"mol_no": 49, "solved": true, "n_routes": 14, "proposals": [["CC(C)(C)NCC(=O)c1ccc(N)c(C(F)(F)F)c1"]], "error": null, "seconds": 8.86}
+{"mol_no": 37, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 12.91}
+{"mol_no": 62, "solved": true, "n_routes": 8, "proposals": [["NCCCN", "Brc1cccc2nccn12"]], "error": null, "seconds": 5.48}
+{"mol_no": 26, "solved": true, "n_routes": 5, "proposals": [["N=C(c1ccccc1)c1ccccc1", "C[Si](C)(C)c1cc(Br)cc([Si](C)(C)C)c1"]], "error": null, "seconds": 31.54}
+{"mol_no": 77, "solved": true, "n_routes": 7, "proposals": [["COC(=O)CCc1nc2ccccc2n1C"]], "error": null, "seconds": 3.21}
+{"mol_no": 73, "solved": true, "n_routes": 14, "proposals": [["CCOCC", "Nc1cc(Br)ccc1C(=O)O"]], "error": null, "seconds": 4.29}
+{"mol_no": 64, "solved": true, "n_routes": 5, "proposals": [["ClCc1csc2ccccc12", "CCOC(=O)CCCSc1nc2cc(OC)ccc2[nH]1"]], "error": null, "seconds": 6.35}
+{"mol_no": 74, "solved": true, "n_routes": 7, "proposals": [["CS(=O)(=O)CCN", "O=C(O)c1ccc(/C=N/Nc2ncnc3c2cnn3-c2ccccc2)cc1"]], "error": null, "seconds": 4.51}
+{"mol_no": 59, "solved": true, "n_routes": 8, "proposals": [["OCc1ccccc1", "Nc1ncc(Br)nc1N1CCOCC1"]], "error": null, "seconds": 7.13}
+{"mol_no": 75, "solved": true, "n_routes": 6, "proposals": [["Cc1oc(C(=O)O)cc1Br", "Cc1cnn(C)c1B1OC(C)(C)C(C)(C)O1"]], "error": null, "seconds": 4.55}
+{"mol_no": 63, "solved": true, "n_routes": 6, "proposals": [["C#Cc1cc(C(=O)OCC)ccc1C", "CSc1ncnc2c(Br)csc12"]], "error": null, "seconds": 6.96}
+{"mol_no": 52, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 9.17}
+{"mol_no": 69, "solved": true, "n_routes": 8, "proposals": [["CC(C)c1[nH]nc(C(N)=O)c1[N+](=O)[O-]"]], "error": null, "seconds": 6.1}
+{"mol_no": 65, "solved": false, "n_routes": 6, "proposals": [], "error": null, "seconds": 6.82}
+{"mol_no": 80, "solved": true, "n_routes": 6, "proposals": [["O=C(O)c1nc2ccccc2o1", "COC(=O)c1cc(C#N)ccc1N"]], "error": null, "seconds": 3.71}
+{"mol_no": 13, "solved": false, "n_routes": 8, "proposals": [], "error": null, "seconds": 34.87}
+{"mol_no": 57, "solved": true, "n_routes": 5, "proposals": [["COc1ccc2[nH]c(=O)c3cccnc3c2c1"]], "error": null, "seconds": 9.64}
+{"mol_no": 60, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 9.32}
+{"mol_no": 55, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 10.41}
+{"mol_no": 54, "solved": true, "n_routes": 6, "proposals": [["Oc1ccc2c(c1)CCNCC2", "Fc1ccc(I)cc1F"]], "error": null, "seconds": 11.01}
+{"mol_no": 53, "solved": true, "n_routes": 5, "proposals": [["COS(=O)(=O)OC", "CC1(C)C(=O)Nc2ccccc2C1=O"]], "error": null, "seconds": 11.08}
+{"mol_no": 42, "solved": false, "n_routes": 8, "proposals": [], "error": null, "seconds": 15.12}
+{"mol_no": 103, "solved": true, "n_routes": 1, "proposals": [], "error": null, "seconds": 0.0}
+{"mol_no": 93, "solved": true, "n_routes": 8, "proposals": [["CSc1nc(N)cc(N)n1", "CC(C)(C)c1ccc(C(=O)Cl)cc1"]], "error": null, "seconds": 2.59}
+{"mol_no": 68, "solved": true, "n_routes": 14, "proposals": [["O=C(O)c1ccc(I)cc1", "C=C[C@@H]1C[C@H]1C(=O)NCc1ccc(-c2cccc(F)c2C(=O)OC)cc1F"]], "error": null, "seconds": 9.06}
+{"mol_no": 97, "solved": true, "n_routes": 6, "proposals": [["COC(=O)c1ccc(O)cc1O", "CC(C)I"]], "error": null, "seconds": 2.02}
+{"mol_no": 70, "solved": false, "n_routes": 7, "proposals": [], "error": null, "seconds": 8.89}
+{"mol_no": 66, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 9.36}
+{"mol_no": 32, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 37.21}
+{"mol_no": 71, "solved": false, "n_routes": 6, "proposals": [], "error": null, "seconds": 9.06}
+{"mol_no": 106, "solved": true, "n_routes": 5, "proposals": [["NC12CC(O)(C1)C2", "CC(=O)OC(C)=O"]], "error": null, "seconds": 0.91}
+{"mol_no": 112, "solved": true, "n_routes": 1, "proposals": [], "error": null, "seconds": 0.0}
+{"mol_no": 85, "solved": true, "n_routes": 24, "proposals": [["BrCc1ccccc1", "CCOC(=O)c1cc(O)c2c(c1)OCC2"]], "error": null, "seconds": 5.15}
+{"mol_no": 82, "solved": true, "n_routes": 11, "proposals": [["C[S+](C)(C)=O", "CC(C)(C)c1ccc(C=CC(=O)NN)cc1"]], "error": null, "seconds": 6.27}
+{"mol_no": 76, "solved": true, "n_routes": 9, "proposals": [["CC(C)(C)O", "COc1c(NC(=O)OCC(Cl)(Cl)Cl)cccc1NS(C)(=O)=O"]], "error": null, "seconds": 8.75}
+{"mol_no": 84, "solved": true, "n_routes": 7, "proposals": [["CCOC(=O)c1cc2c(C#Cc3ccccc3)nc(N)nc2s1"]], "error": null, "seconds": 7.5}
+{"mol_no": 94, "solved": true, "n_routes": 6, "proposals": [["O=C(O)c1cc2ccccc2[nH]1", "O=C1CCC(=O)N1Br"]], "error": null, "seconds": 5.85}
+{"mol_no": 102, "solved": true, "n_routes": 25, "proposals": [["Nc1ccc2ncsc2c1", "O=C(O)c1cccc(NC(=O)c2ccccc2)c1"]], "error": null, "seconds": 3.79}
+{"mol_no": 118, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 0.33}
+{"mol_no": 81, "solved": true, "n_routes": 9, "proposals": [["BrCCCCCBr", "CCOC(=O)CCCCc1ccc(O)c(CCC(=O)OCC)c1"]], "error": null, "seconds": 8.95}
+{"mol_no": 121, "solved": true, "n_routes": 1, "proposals": [], "error": null, "seconds": 0.0}
+{"mol_no": 72, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 11.69}
+{"mol_no": 86, "solved": true, "n_routes": 13, "proposals": [["O=C(CN1C(=O)c2ccccc2C1=O)Nc1ccccc1C(=O)c1ccccc1"]], "error": null, "seconds": 7.66}
+{"mol_no": 88, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 7.54}
+{"mol_no": 119, "solved": true, "n_routes": 6, "proposals": [["CN(C)C(=O)CBr", "Oc1ccc(I)cc1"]], "error": null, "seconds": 1.06}
+{"mol_no": 83, "solved": true, "n_routes": 16, "proposals": [["C#Cc1ccc(NC(C)=O)nc1", "CCOC(=O)c1ccc(C)c(Br)c1"]], "error": null, "seconds": 9.07}
+{"mol_no": 78, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 10.8}
+{"mol_no": 95, "solved": true, "n_routes": 7, "proposals": [["NNC(N)=O", "CC(=O)c1ccc2nnc(C(F)(F)c3ccc4ncccc4c3)n2n1"]], "error": null, "seconds": 7.6}
+{"mol_no": 91, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 8.1}
+{"mol_no": 89, "solved": false, "n_routes": 9, "proposals": [], "error": null, "seconds": 8.76}
+{"mol_no": 79, "solved": true, "n_routes": 6, "proposals": [["CC(C)(O)c1cccc(CBr)c1", "CC(C)Oc1ccc(-c2nc(-c3ccc(=O)[nH]c3)no2)cc1"]], "error": null, "seconds": 11.71}
+{"mol_no": 90, "solved": true, "n_routes": 11, "proposals": [["CC(C)(N)C(=O)O", "Nc1nc(-c2ccc(F)cc2)c(Oc2ccc(F)cc2)s1"]], "error": null, "seconds": 8.91}
+{"mol_no": 96, "solved": true, "n_routes": 7, "proposals": [["CCNCC", "C/C(=C/C(=O)O)CC/C=C(\\C)CO"]], "error": null, "seconds": 8.43}
+{"mol_no": 92, "solved": true, "n_routes": 6, "proposals": [["[C-]#[N+]CC(=O)O", "CC(C)(C)NS(=O)(=O)c1ccc(C(=O)Cl)c2ccccc12"]], "error": null, "seconds": 9.66}
+{"mol_no": 122, "solved": true, "n_routes": 12, "proposals": [["c1ccc(N2CCNCC2)nc1", "O=C(CCl)Nc1cccc(Cl)c1Cl"]], "error": null, "seconds": 3.16}
+{"mol_no": 111, "solved": true, "n_routes": 19, "proposals": [["COc1cc(F)c(B(O)O)c(F)c1", "O=C(O)c1nc(Br)ccc1F"]], "error": null, "seconds": 6.0}
+{"mol_no": 114, "solved": true, "n_routes": 8, "proposals": [["CNc1nccc(Nc2cn3nc(Cl)ccc3n2)n1", "O=C(Nc1cccc(O)c1)c1cccc(C(F)(F)F)c1"]], "error": null, "seconds": 6.74}
+{"mol_no": 98, "solved": true, "n_routes": 7, "proposals": [["O=C(/C=C/c1cnoc1-c1ccccc1)Nc1ccc2ncccc2c1"]], "error": null, "seconds": 9.19}
+{"mol_no": 131, "solved": true, "n_routes": 9, "proposals": [["O=C(O)C(F)(F)Cl", "O=Cc1c(O)ccc(F)c1Cl"]], "error": null, "seconds": 2.6}
+{"mol_no": 116, "solved": true, "n_routes": 7, "proposals": [["CNC(=O)Nc1c[nH]nc1C(N)=O", "OB(O)c1cccc(Br)c1"]], "error": null, "seconds": 6.37}
+{"mol_no": 115, "solved": true, "n_routes": 20, "proposals": [["CN(Cc1ccccc1)C(=O)c1cc[nH]c1"]], "error": null, "seconds": 7.01}
+{"mol_no": 105, "solved": false, "n_routes": 9, "proposals": [], "error": null, "seconds": 8.9}
+{"mol_no": 107, "solved": true, "n_routes": 7, "proposals": [["NC(N)=O", "O=C(O)c1cnn(-c2ccc(F)cc2)c1-c1ccncc1"]], "error": null, "seconds": 8.6}
+{"mol_no": 100, "solved": true, "n_routes": 6, "proposals": [["CCOC(=O)Cn1c(=O)c(-c2ccnn2-c2ccc(C#N)cc2)c(C)n(-c2cccc(C(F)(F)F)c2)c1=O"]], "error": null, "seconds": 9.77}
+{"mol_no": 128, "solved": true, "n_routes": 5, "proposals": [["Nc1cnn(CC(F)F)c1", "CCOC(=O)c1cnc(Cl)cc1Cl"]], "error": null, "seconds": 4.28}
+{"mol_no": 101, "solved": true, "n_routes": 6, "proposals": [["CN(C)C(=O)c1cccnc1C(O)c1cccc(C(F)(F)F)c1"]], "error": null, "seconds": 9.87}
+{"mol_no": 140, "solved": true, "n_routes": 17, "proposals": [["c1ccc2c(c1)CCNC2", "O=C(O)c1ccccc1Cl"]], "error": null, "seconds": 2.12}
+{"mol_no": 87, "solved": true, "n_routes": 8, "proposals": [["COC(=O)c1noc(-c2ccccc2)c1CCC(F)(F)F"]], "error": null, "seconds": 13.83}
+{"mol_no": 110, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 9.93}
+{"mol_no": 124, "solved": true, "n_routes": 5, "proposals": [["COS(=O)(=O)OC", "O=C(O)C1(Oc2cc(-n3c(=O)cc(C(F)(F)F)[nH]c3=O)c(F)cc2Cl)CC1"]], "error": null, "seconds": 6.73}
+{"mol_no": 108, "solved": false, "n_routes": 10, "proposals": [], "error": null, "seconds": 10.4}
+{"mol_no": 99, "solved": true, "n_routes": 21, "proposals": [["COC(=O)c1ncc(-c2ccc(O)cc2)cn1", "CC(=O)OC[C@H]1O[C@H](OC(C)=O)[C@@H](OC(C)=O)[C@@H](OC(C)=O)[C@@H]1OC(C)=O"]], "error": null, "seconds": 12.79}
+{"mol_no": 130, "solved": true, "n_routes": 6, "proposals": [["Clc1ncc(Cl)c(Cl)n1", "COc1ccc(N)cc1CCc1cncc(N)c1"]], "error": null, "seconds": 7.35}
+{"mol_no": 117, "solved": true, "n_routes": 7, "proposals": [["NC1(C(=O)O)CCC(=O)CC1", "O=C(Cl)OCC1c2ccccc2-c2ccccc21"]], "error": null, "seconds": 9.57}
+{"mol_no": 113, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 11.75}
+{"mol_no": 137, "solved": true, "n_routes": 6, "proposals": [["O=C(Cl)c1cccc(F)c1", "Clc1ccc(C23CNCC2C3)cc1"]], "error": null, "seconds": 5.91}
+{"mol_no": 104, "solved": true, "n_routes": 5, "proposals": [["CCOC(=O)C(=O)OCC", "Cc1ccc(C)c([N+](=O)[O-])c1NS(=O)(=O)c1cccs1"]], "error": null, "seconds": 13.32}
+{"mol_no": 139, "solved": true, "n_routes": 15, "proposals": [["OCc1ccc(B(O)O)cc1", "CCOC(=O)c1c(NC(=O)c2ccc(Cl)cc2)c2ccc(Cl)cc2n1Cc1cccc(Cl)c1"]], "error": null, "seconds": 5.32}
+{"mol_no": 146, "solved": true, "n_routes": 6, "proposals": [["O=C(OO)c1cccc(Cl)c1", "Cn1cnnc1SCC(=O)C1(c2ccc(Cl)cc2)CCC1"]], "error": null, "seconds": 4.51}
+{"mol_no": 109, "solved": false, "n_routes": 8, "proposals": [], "error": null, "seconds": 13.61}
+{"mol_no": 141, "solved": true, "n_routes": 12, "proposals": [["Nc1ccc(Cl)c(-c2ccccn2)c1", "CC(C)(C)NC(=O)c1ccc(C(=O)O)cc1"]], "error": null, "seconds": 5.96}
+{"mol_no": 147, "solved": true, "n_routes": 9, "proposals": [["CCC=O", "Nc1cc(Cl)ccc1C=O"]], "error": null, "seconds": 5.02}
+{"mol_no": 149, "solved": true, "n_routes": 15, "proposals": [["CCCCCS(=O)(=O)NC(=O)/C=C/c1ccc(OCCOC)cc1Oc1ncc(Cl)cc1Cl"]], "error": null, "seconds": 4.4}
+{"mol_no": 132, "solved": true, "n_routes": 5, "proposals": [["[N-]=[N+]=NCC(=O)Cl", "Nc1ccc(S(=O)(=O)c2cccc(Cl)c2)cc1"]], "error": null, "seconds": 8.89}
+{"mol_no": 123, "solved": true, "n_routes": 5, "proposals": [["CC(C)c1ccc(N)cc1", "COc1ccc(S(=O)(=O)N2CCCCC2)cc1C(=O)Cl"]], "error": null, "seconds": 11.48}
+{"mol_no": 120, "solved": true, "n_routes": 5, "proposals": [["Cc1cc(/C=C/C(F)(F)F)ccc1C(=O)O", "CC(C)(C)C(=O)OCc1nc2cc(N)cnc2s1"]], "error": null, "seconds": 11.85}
+{"mol_no": 136, "solved": true, "n_routes": 5, "proposals": [["O=C(NO)c1cc(F)ccc1O", "Oc1ccc(C(F)(F)F)cc1Cl"]], "error": null, "seconds": 8.82}
+{"mol_no": 148, "solved": true, "n_routes": 6, "proposals": [["O=C(NCCBr)C1CC1", "COc1ccc(Cl)cc1-c1n[nH]cc1NC(=O)c1cnn2cccnc12"]], "error": null, "seconds": 5.57}
+{"mol_no": 144, "solved": true, "n_routes": 7, "proposals": [["Oc1cccc(O)c1", "Cn1c(C(F)(F)F)cc(=O)n(-c2cc(Br)c(Cl)cc2F)c1=O"]], "error": null, "seconds": 6.95}
+{"mol_no": 126, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 11.42}
+{"mol_no": 125, "solved": true, "n_routes": 14, "proposals": [["O=C(O)c1cccc(C(=O)NCCCO)c1", "Nc1ccc(N2CCCCC2)cc1C(=O)N/N=C/c1ccc(Cl)c(C(F)(F)F)c1"]], "error": null, "seconds": 11.9}
+{"mol_no": 135, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 9.35}
+{"mol_no": 162, "solved": true, "n_routes": 16, "proposals": [["CSSC", "Nc1ccc([N+](=O)[O-])cc1Cl"]], "error": null, "seconds": 2.16}
+{"mol_no": 167, "solved": true, "n_routes": 16, "proposals": [["O=C(Cl)c1ccc([N+](=O)[O-])o1", "Nc1ccccc1N1CCCCC1"]], "error": null, "seconds": 1.14}
+{"mol_no": 138, "solved": true, "n_routes": 8, "proposals": [["C#Cc1ccc2c(cnn2CCO)c1", "Clc1ccc(-c2ccc(Cl)nc2)cc1"]], "error": null, "seconds": 8.61}
+{"mol_no": 133, "solved": true, "n_routes": 8, "proposals": [["NC1CCNCC1", "Cc1c(C(=O)O)nn(-c2ccc(Cl)cc2Cl)c1-c1ccc(Cl)cc1"]], "error": null, "seconds": 10.95}
+{"mol_no": 158, "solved": true, "n_routes": 11, "proposals": [["CNCCOC", "Nc1cc(Cl)ccc1[N+](=O)[O-]"]], "error": null, "seconds": 4.28}
+{"mol_no": 164, "solved": true, "n_routes": 10, "proposals": [["O=C(Nc1cc[nH]n1)c1c(F)cccc1F", "Cc1cc([N+](=O)[O-])ccc1CBr"]], "error": null, "seconds": 2.8}
+{"mol_no": 129, "solved": true, "n_routes": 20, "proposals": [["O=C(O)C1CCCO1", "CN(CCOc1cccc2ncnc(Nc3ccc(OCc4ccccn4)c(Cl)c3)c12)C(=O)CO"]], "error": null, "seconds": 12.72}
+{"mol_no": 145, "solved": false, "n_routes": 11, "proposals": [], "error": null, "seconds": 8.73}
+{"mol_no": 134, "solved": true, "n_routes": 5, "proposals": [["CCOC(=O)C(C)c1ccc(C#N)c(Cl)c1"]], "error": null, "seconds": 11.55}
+{"mol_no": 127, "solved": false, "n_routes": 11, "proposals": [], "error": null, "seconds": 14.02}
+{"mol_no": 170, "solved": true, "n_routes": 6, "proposals": [["Clc1ccc(Br)cc1", "C[C@@H]1CN(C(=O)OC(C)(C)C)CCN1"]], "error": null, "seconds": 2.95}
+{"mol_no": 154, "solved": true, "n_routes": 5, "proposals": [["BrCC1CCC1", "COC(=O)c1ccc(S(=O)(=O)Nc2ncc(C(F)(F)F)cc2Cl)cc1"]], "error": null, "seconds": 6.33}
+{"mol_no": 166, "solved": true, "n_routes": 6, "proposals": [["NC1CC1", "N#Cc1ccc([N+](=O)[O-])c(F)c1"]], "error": null, "seconds": 4.18}
+{"mol_no": 152, "solved": true, "n_routes": 7, "proposals": [["CCCCc1ncc(C=O)[nH]1", "N#Cc1cnc2c(Br)cc(NCc3ccccn3)cc2c1Nc1ccc(F)c(Cl)c1"]], "error": null, "seconds": 8.53}
+{"mol_no": 177, "solved": true, "n_routes": 7, "proposals": [["O=Cc1ccccc1", "NCc1cccc2c1NCC2", "CC(C)(C)OC(=O)OC(=O)OC(C)(C)C"]], "error": null, "seconds": 2.77}
+{"mol_no": 143, "solved": false, "n_routes": 11, "proposals": [], "error": null, "seconds": 11.18}
+{"mol_no": 153, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 8.33}
+{"mol_no": 159, "solved": true, "n_routes": 25, "proposals": [["Oc1ccc(-n2ccnc2)cc1", "CN(C(=O)OC(C)(C)C)c1cc(Cl)ccc1[N+](=O)[O-]"]], "error": null, "seconds": 7.22}
+{"mol_no": 172, "solved": true, "n_routes": 9, "proposals": [["Fc1ccccc1F", "CC(C)(C)OC(=O)N1CCC2(CC1)CC(O)C2"]], "error": null, "seconds": 4.94}
+{"mol_no": 165, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 6.2}
+{"mol_no": 150, "solved": false, "n_routes": 7, "proposals": [], "error": null, "seconds": 11.14}
+{"mol_no": 182, "solved": true, "n_routes": 11, "proposals": [["C1CCC(CN2CCNCC2)C1", "CC(C)(C)OC(=O)OC(=O)OC(C)(C)C"]], "error": null, "seconds": 3.69}
+{"mol_no": 157, "solved": false, "n_routes": 15, "proposals": [], "error": null, "seconds": 8.99}
+{"mol_no": 161, "solved": true, "n_routes": 8, "proposals": [["O=C1NC[C@H](c2ccccc2)N1", "O=C(c1ccc([N+](=O)[O-])cc1)N1CCc2cc(S(=O)(=O)Cl)ccc21"]], "error": null, "seconds": 8.12}
+{"mol_no": 189, "solved": true, "n_routes": 11, "proposals": [["O=[N+]([O-])c1cnccc1Cl", "CC(C)(C)OC(=O)N[C@H]1CCCNC1"]], "error": null, "seconds": 2.56}
+{"mol_no": 142, "solved": false, "n_routes": 16, "proposals": [], "error": null, "seconds": 14.03}
+{"mol_no": 160, "solved": true, "n_routes": 10, "proposals": [["C1COCCN1", "O=[N+]([O-])c1cc(-c2ccc3ncc(Cl)nc3c2)ccc1F"]], "error": null, "seconds": 9.41}
+{"mol_no": 176, "solved": true, "n_routes": 5, "proposals": [["Cc1nc(-c2ccc(Cl)cc2)sc1CO", "CC(C)(C)OC(=O)N1CCCC(CBr)C1"]], "error": null, "seconds": 6.61}
+{"mol_no": 155, "solved": false, "n_routes": 6, "proposals": [], "error": null, "seconds": 10.66}
+{"mol_no": 168, "solved": true, "n_routes": 6, "proposals": [["N#Cc1cc(C(=O)N2CCOCC2)cc([N+](=O)[O-])c1"]], "error": null, "seconds": 7.92}
+{"mol_no": 156, "solved": true, "n_routes": 13, "proposals": [["CN1CCN(CCOc2ccc(B3OC(C)(C)C(C)(C)O3)cc2)CC1", "Cc1c(Br)cnc2c1N(Cc1c(F)ccc(F)c1Cl)CCN2"]], "error": null, "seconds": 10.76}
+{"mol_no": 184, "solved": true, "n_routes": 16, "proposals": [["BrCc1ccccc1", "C[C@H](CSC(=O)c1ccccc1)C(=O)N1C(=O)NC[C@H]1C(=O)OC(C)(C)C"]], "error": null, "seconds": 5.65}
+{"mol_no": 163, "solved": true, "n_routes": 5, "proposals": [["NS(=O)(=O)c1ccc(NC(=O)C(F)(F)F)c([N+](=O)[O-])c1"]], "error": null, "seconds": 9.93}
+{"mol_no": 169, "solved": true, "n_routes": 5, "proposals": [["CCN(C(=O)OC(C)(C)C)C1CCCC(c2c[nH]c3ccc([N+](=O)[O-])cc23)C1"]], "error": null, "seconds": 8.79}
+{"mol_no": 183, "solved": true, "n_routes": 6, "proposals": [["COCBr", "CC(C)(C)OC(=O)[C@H](c1ccccc1)C1CCCC1"]], "error": null, "seconds": 6.44}
+{"mol_no": 175, "solved": true, "n_routes": 5, "proposals": [["C=Cc1cccnc1", "CC(C)(C)OC(=O)c1ccc(Cl)cc1Nc1ccc(F)cc1"]], "error": null, "seconds": 9.25}
+{"mol_no": 191, "solved": true, "n_routes": 22, "proposals": [["O=C(Cl)C1CCCCC1", "COc1cc2nccc(Oc3ccc(C)cc3Br)c2cc1OC"]], "error": null, "seconds": 5.36}
+{"mol_no": 180, "solved": true, "n_routes": 7, "proposals": [["COc1ccc(B(O)O)cn1", "CC(C)(C)OC(=O)N1CCC(NC(=O)c2cc3c(Br)cccc3[nH]2)CC1"]], "error": null, "seconds": 8.86}
+{"mol_no": 178, "solved": true, "n_routes": 15, "proposals": [["C#CCNC(=O)OC(C)(C)C", "CC(C)(C)[Si](C)(C)OCCBr"]], "error": null, "seconds": 9.27}
+{"mol_no": 211, "solved": false, "n_routes": 1, "proposals": [], "error": null, "seconds": 0.01}
+{"mol_no": 185, "solved": true, "n_routes": 5, "proposals": [["CN", "CC(C)(C)OC(=O)OC(=O)OC(C)(C)C", "CC(C)N1CCN(Cc2ccc(Oc3ccc(Cl)c(Cl)c3)c(C=O)c2)C(=O)C1"]], "error": null, "seconds": 8.04}
+{"mol_no": 171, "solved": false, "n_routes": 7, "proposals": [], "error": null, "seconds": 11.0}
+{"mol_no": 186, "solved": true, "n_routes": 5, "proposals": [["CC(C)(C)OC(=O)NC[C@H]1CC[C@H](CN)CC1", "CS(=O)(=O)NCc1cccc(-c2cc(C(=O)O)c3ccccc3n2)c1"]], "error": null, "seconds": 7.88}
+{"mol_no": 181, "solved": false, "n_routes": 20, "proposals": [], "error": null, "seconds": 9.93}
+{"mol_no": 201, "solved": true, "n_routes": 7, "proposals": [["Fc1cccc(CBr)c1", "COC(=O)[C@H]1CC(=O)N(c2ccc(O)cc2)C1"]], "error": null, "seconds": 4.87}
+{"mol_no": 198, "solved": true, "n_routes": 5, "proposals": [["CC(C)CC(N)C(O)c1ccccc1", "BrCCCN1CCCCC1"]], "error": null, "seconds": 6.86}
+{"mol_no": 188, "solved": false, "n_routes": 14, "proposals": [], "error": null, "seconds": 9.69}
+{"mol_no": 197, "solved": true, "n_routes": 12, "proposals": [["CN(C)CCc1ccc(N)cc1", "O=C(c1cnc2ccc(Br)cc2c1Cl)C1CC1"]], "error": null, "seconds": 7.47}
+{"mol_no": 207, "solved": true, "n_routes": 12, "proposals": [["C1COCCN1", "CC(C)(N)CC(=O)O"]], "error": null, "seconds": 5.16}
+{"mol_no": 195, "solved": true, "n_routes": 13, "proposals": [["BrCc1ccncc1", "CCOC(=O)c1sc(N2CCNC2=O)nc1C"]], "error": null, "seconds": 8.44}
+{"mol_no": 174, "solved": false, "n_routes": 8, "proposals": [], "error": null, "seconds": 14.0}
+{"mol_no": 212, "solved": true, "n_routes": 6, "proposals": [["Cc1cncc(CN)n1", "CCOC(=O)c1sc(N2CCN(CC(C)C)C2=O)nc1C"]], "error": null, "seconds": 3.96}
+{"mol_no": 151, "solved": false, "n_routes": 7, "proposals": [], "error": null, "seconds": 19.95}
+{"mol_no": 204, "solved": true, "n_routes": 12, "proposals": [["O=c1n(CCCC2CCCCC2)nnn1-c1ccc([N+](=O)[O-])cc1"]], "error": null, "seconds": 7.21}
+{"mol_no": 202, "solved": true, "n_routes": 6, "proposals": [["CCOC(=O)N1CCC(N(C(=O)C(F)(F)F)c2cc(N3CCN(C)CC3)ccc2C(=O)OC)CC1"]], "error": null, "seconds": 7.98}
+{"mol_no": 190, "solved": true, "n_routes": 8, "proposals": [["O=C1CCCCC1", "CC(C)(C)OC(=O)N[C@@H]1CNc2ccccc2NC1=O"]], "error": null, "seconds": 10.98}
+{"mol_no": 213, "solved": true, "n_routes": 5, "proposals": [["Nc1ccc(OCCN2CCCC2)cc1", "O=Cc1ccc(OC2CCCCO2)cc1Cl"]], "error": null, "seconds": 5.34}
+{"mol_no": 205, "solved": true, "n_routes": 5, "proposals": [["CC1(CNC(=O)C(F)(F)F)CNC1", "O=C(O)c1cn(C2CC2)c2cc(F)c(F)cc2c1=O"]], "error": null, "seconds": 7.68}
+{"mol_no": 173, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 16.22}
+{"mol_no": 199, "solved": false, "n_routes": 6, "proposals": [], "error": null, "seconds": 9.72}
+{"mol_no": 200, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 9.57}
+{"mol_no": 187, "solved": false, "n_routes": 7, "proposals": [], "error": null, "seconds": 13.55}
+{"mol_no": 209, "solved": true, "n_routes": 7, "proposals": [["COC(=O)C1CC(c2ccc(OC(F)(F)F)cc2)CN(C(=O)N2CCC(O)CC2)C1"]], "error": null, "seconds": 7.37}
+{"mol_no": 179, "solved": true, "n_routes": 9, "proposals": [["Cn1nc(Br)c2c(N)ncnc21", "CC(C)(C)OC(=O)N1CCc2cc(B3OC(C)(C)C(C)(C)O3)ccc21"]], "error": null, "seconds": 15.83}
+{"mol_no": 193, "solved": false, "n_routes": 11, "proposals": [], "error": null, "seconds": 12.79}
+{"mol_no": 194, "solved": false, "n_routes": 8, "proposals": [], "error": null, "seconds": 12.25}
+{"mol_no": 216, "solved": true, "n_routes": 12, "proposals": [["CC(=O)O", "Nc1ccc2c(c1)CCNCC2"]], "error": null, "seconds": 7.36}
+{"mol_no": 214, "solved": true, "n_routes": 5, "proposals": [["Nc1nc(Cl)cc(Cl)n1", "O=C(Nc1cccc(C(F)(F)F)c1)N1CCCCc2cc(O)ccc21"]], "error": null, "seconds": 7.88}
+{"mol_no": 206, "solved": false, "n_routes": 7, "proposals": [], "error": null, "seconds": 10.49}
+{"mol_no": 227, "solved": true, "n_routes": 19, "proposals": [["O=C(O)CBr", "CCc1ccc(OC2CCNCC2)cc1"]], "error": null, "seconds": 4.22}
+{"mol_no": 203, "solved": false, "n_routes": 10, "proposals": [], "error": null, "seconds": 12.31}
+{"mol_no": 218, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 8.5}
+{"mol_no": 217, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 8.97}
+{"mol_no": 215, "solved": true, "n_routes": 8, "proposals": [["COc1ccc(Cn2nc(O[C@H]3CCCN(C(=O)OCc4ccccc4)C3)c3c(Oc4ccc(NC(=O)c5ccnn(-c6ccc(F)cc6)c5=O)cc4F)ccnc32)cc1"]], "error": null, "seconds": 9.92}
+{"mol_no": 192, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 16.1}
+{"mol_no": 221, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 7.66}
+{"mol_no": 225, "solved": false, "n_routes": 9, "proposals": [], "error": null, "seconds": 7.27}
+{"mol_no": 223, "solved": true, "n_routes": 10, "proposals": [["C1CN2CCC(CC2)N1", "Oc1ccc(-c2ccccc2)cc1", "O=C(Cl)OC(Cl)(Cl)Cl"]], "error": null, "seconds": 7.85}
+{"mol_no": 222, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 8.39}
+{"mol_no": 226, "solved": true, "n_routes": 5, "proposals": [["ClCCC(c1ccccc1)c1ccccc1", "COc1cccc(CN2Cc3ccc(N4CCNCC4)cc3C2=O)c1"]], "error": null, "seconds": 7.58}
+{"mol_no": 236, "solved": true, "n_routes": 5, "proposals": [["N#CCNC(=O)C1(N)CCCCC1", "CCCN1CCC(c2ccc(C(=O)O)cc2)CC1"]], "error": null, "seconds": 5.21}
+{"mol_no": 229, "solved": true, "n_routes": 6, "proposals": [["Cc1ccc(NN)cc1", "CC(C)C(=O)Nc1cccc(C2CCN(CCCCC(=O)c3ccc(C(F)(F)F)cc3)CC2)c1"]], "error": null, "seconds": 7.06}
+{"mol_no": 233, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 6.08}
+{"mol_no": 208, "solved": false, "n_routes": 8, "proposals": [], "error": null, "seconds": 13.6}
+{"mol_no": 232, "solved": true, "n_routes": 16, "proposals": [["BrCc1cccc(Br)c1", "O=C(c1ccc2c(c1)OCCO2)c1c[nH]c2ccccc2c1=O"]], "error": null, "seconds": 6.43}
+{"mol_no": 196, "solved": false, "n_routes": 6, "proposals": [], "error": null, "seconds": 16.89}
+{"mol_no": 220, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 9.49}
+{"mol_no": 219, "solved": true, "n_routes": 10, "proposals": [["O=C(NC[C@H]1CN(c2ccc(N3CCN(Cc4ccccc4)CC3)c(F)c2)C(=O)O1)C(F)F"]], "error": null, "seconds": 9.55}
+{"mol_no": 237, "solved": true, "n_routes": 5, "proposals": [["NC(=O)CBr", "O=C(NC1Cc2ccccc2NC1=O)c1cc2cc(Cl)sc2[nH]1"]], "error": null, "seconds": 5.74}
+{"mol_no": 224, "solved": false, "n_routes": 8, "proposals": [], "error": null, "seconds": 9.14}
+{"mol_no": 239, "solved": false, "n_routes": 6, "proposals": [], "error": null, "seconds": 5.58}
+{"mol_no": 228, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 8.76}
+{"mol_no": 235, "solved": false, "n_routes": 6, "proposals": [], "error": null, "seconds": 7.32}
+{"mol_no": 241, "solved": true, "n_routes": 8, "proposals": [["O=C(O)C1CCOc2ccc(F)cc21", "CC(C)c1ccc(NCc2ccc(N(C)C)cc2)cc1"]], "error": null, "seconds": 5.48}
+{"mol_no": 230, "solved": true, "n_routes": 7, "proposals": [["CC(Br)C(=O)OCc1ccco1"]], "error": null, "seconds": 8.55}
+{"mol_no": 248, "solved": true, "n_routes": 5, "proposals": [["CNc1cc(=O)[nH]cn1", "BrCc1ccccc1"]], "error": null, "seconds": 3.52}
+{"mol_no": 231, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 9.12}
+{"mol_no": 246, "solved": true, "n_routes": 7, "proposals": [["O=C1CCN(C(=O)OCc2ccccc2)C1"]], "error": null, "seconds": 4.5}
+{"mol_no": 240, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 7.01}
+{"mol_no": 249, "solved": true, "n_routes": 13, "proposals": [["C1CN(C2CC2)CCN1", "CC(=O)c1ccc(Cl)nc1"]], "error": null, "seconds": 4.46}
+{"mol_no": 243, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 7.08}
+{"mol_no": 238, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 8.53}
+{"mol_no": 210, "solved": false, "n_routes": 8, "proposals": [], "error": null, "seconds": 16.86}
+{"mol_no": 247, "solved": true, "n_routes": 7, "proposals": [["OB(O)c1cnco1", "O=CCN(C(=O)CCOCCc1cccc(Br)c1)C1CCCCC1"]], "error": null, "seconds": 7.31}
+{"mol_no": 242, "solved": false, "n_routes": 5, "proposals": [], "error": null, "seconds": 10.48}
+{"mol_no": 245, "solved": false, "n_routes": 6, "proposals": [], "error": null, "seconds": 9.39}
+{"mol_no": 234, "solved": false, "n_routes": 6, "proposals": [], "error": null, "seconds": 13.54}
+{"mol_no": 244, "solved": false, "n_routes": 11, "proposals": [], "error": null, "seconds": 15.2}

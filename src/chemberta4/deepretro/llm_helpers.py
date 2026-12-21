@@ -1,6 +1,6 @@
 # Copied from DeepRetro: deepretro/utils/llm_helpers.py
-# Commit bf9acf0 (2026-10-30). Only import paths were rewritten.
-# Do not edit by hand; see DEEPRETRO.md to re-sync.
+# Commit bf9acf0 (2026-10-30). Import paths rewritten, plus local edits
+# listed in DEEPRETRO.md ("Edits since the copy"). Record any new edit there.
 """Helper utilities for DeepRetro LLM provider handling."""
 
 from __future__ import annotations
@@ -11,11 +11,16 @@ from dataclasses import dataclass
 from typing import Any, Literal, TypedDict
 
 from chemberta4.deepretro.prompts import DEEPSEEK_MODELS, OPENAI_MODELS
+from chemberta4.model_profiles import (
+    Sampling,
+    ThinkingEffort,
+    profile_for,
+    resolve_effort,
+)
 
 PromptMode = Literal["standard", "advanced"]
 ModelFamily = Literal["deepseek", "openai", "default"]
 ProviderName = Literal["anthropic", "openai", "deepseek", "local"]
-ThinkingEffort = Literal["low", "medium", "high", "max"]
 OutputTokenParam = Literal["max_tokens", "max_completion_tokens"]
 
 CACHE_CONTROL_ENV_VAR = "DEEPRETRO_PROMPT_CACHING"
@@ -99,7 +104,6 @@ class ChatMessage(TypedDict):
 
 Pathway = list[str]
 
-MIN_REASONING_OUTPUT_TOKENS = 8192
 PREFERRED_DEEPSEEK_MODEL = "fireworks_ai/accounts/fireworks/models/deepseek-r1"
 
 # Locally served models (vLLM's OpenAI-compatible server) are reached through
@@ -113,20 +117,6 @@ DEFAULT_LOCAL_API_KEY = "EMPTY"
 # The model emits ``<json>...</json>``; stop at the closing tag instead of
 # rambling to the token cap, and keep the tag so the parser can find it.
 LOCAL_STOP_SEQUENCES = ["</json>"]
-# Qwen's recommended thinking-mode sampling: greedy decoding while thinking
-# causes endless repetition.
-LOCAL_THINKING_MIN_TEMPERATURE = 0.6
-LOCAL_THINKING_TOP_P = 0.95
-LOCAL_THINKING_TOP_K = 20
-# Qwen3.8's chat template reads ``reasoning_effort`` as low|medium|xhigh and
-# defaults to xhigh; an unknown level falls back silently, so map every
-# ThinkingEffort explicitly rather than passing it through.
-LOCAL_EFFORT_LEVELS: dict[str, str] = {
-    "low": "low",
-    "medium": "medium",
-    "high": "xhigh",
-    "max": "xhigh",
-}
 
 
 @dataclass(frozen=True)
@@ -147,12 +137,8 @@ class ModelSelection:
         Provider inferred from the model name.
     output_token_param : {"max_tokens", "max_completion_tokens"}
         Token-limit keyword expected by the provider.
-    supports_reasoning_effort : bool
-        Whether the model supports a ``reasoning_effort`` control.
     supports_seed : bool
         Whether deterministic seed should be sent.
-    requires_temperature_one : bool
-        Whether the model should be called with temperature ``1``.
     """
 
     raw_model: str
@@ -161,9 +147,7 @@ class ModelSelection:
     family: ModelFamily
     provider: ProviderName
     output_token_param: OutputTokenParam
-    supports_reasoning_effort: bool
     supports_seed: bool
-    requires_temperature_one: bool
 
 
 def split_prompt_mode(model: str) -> tuple[str, PromptMode]:
@@ -283,47 +267,13 @@ def looks_like_openai_reasoning_model(model: str) -> bool:
     --------
     >>> looks_like_openai_reasoning_model("openai/gpt-5")
     True
+    >>> looks_like_openai_reasoning_model("openai/gpt-6-luna")
+    True
     >>> looks_like_openai_reasoning_model("openai/gpt-4o-mini")
     False
     """
     base_name = strip_provider_prefix(model).lower()
-    return base_name.startswith(("o1", "o3", "o4", "gpt-5"))
-
-
-def looks_like_anthropic_reasoning_model(model: str) -> bool:
-    """Return whether a model is an Anthropic reasoning-capable model.
-
-    Parameters
-    ----------
-    model : str
-        Model identifier to inspect.
-
-    Returns
-    -------
-    bool
-        ``True`` for Anthropic reasoning-model families.
-
-    Examples
-    --------
-    >>> looks_like_anthropic_reasoning_model("anthropic/claude-sonnet-4-6")
-    True
-    >>> looks_like_anthropic_reasoning_model("claude-fable-5")
-    True
-    >>> looks_like_anthropic_reasoning_model("claude-3-5-haiku-20241022")
-    False
-    """
-    base_name = strip_provider_prefix(model).lower()
-    # Claude 4.x reasoning families and the Claude 5 family (fable/sonnet-5).
-    # These require ``temperature=1`` and accept ``reasoning_effort``.
-    return base_name.startswith(
-        (
-            "claude-opus-4-",
-            "claude-sonnet-4-",
-            "claude-fable-",
-            "claude-sonnet-5",
-            "claude-opus-5",
-        )
-    )
+    return base_name.startswith(("o1", "o3", "o4", "gpt-5", "gpt-6"))
 
 
 def infer_provider(model: str) -> ProviderName:
@@ -443,10 +393,6 @@ def resolve_model_selection(
     is_openai_reasoning = provider == "openai" and looks_like_openai_reasoning_model(
         completion_model
     )
-    is_anthropic_reasoning = (
-        provider == "anthropic"
-        and looks_like_anthropic_reasoning_model(completion_model)
-    )
     return ModelSelection(
         raw_model=model,
         completion_model=completion_model,
@@ -456,42 +402,8 @@ def resolve_model_selection(
         output_token_param=(
             "max_completion_tokens" if provider == "openai" else "max_tokens"
         ),
-        supports_reasoning_effort=is_openai_reasoning or is_anthropic_reasoning,
         supports_seed=(provider in {"openai", "local"}) and not is_openai_reasoning,
-        requires_temperature_one=is_openai_reasoning or is_anthropic_reasoning,
     )
-
-
-def resolve_output_token_limit(
-    selection: ModelSelection,
-    max_output_tokens: int,
-    enable_thinking: bool,
-) -> int:
-    """Return a provider-safe output token budget.
-
-    Parameters
-    ----------
-    selection : ModelSelection
-        Normalized model configuration.
-    max_output_tokens : int
-        Requested output token limit.
-    enable_thinking : bool
-        Whether reasoning controls are enabled.
-
-    Returns
-    -------
-    int
-        Token limit adjusted for reasoning-capable models when needed.
-
-    Examples
-    --------
-    >>> selection = resolve_model_selection("openai/gpt-5")
-    >>> resolve_output_token_limit(selection, 32, enable_thinking=True)
-    8192
-    """
-    if enable_thinking and selection.supports_reasoning_effort:
-        return max(max_output_tokens, MIN_REASONING_OUTPUT_TOKENS)
-    return max_output_tokens
 
 
 def prompt_caching_enabled() -> bool:
@@ -677,12 +589,17 @@ def build_completion_params(
     model: str,
     messages: list[ChatMessage],
     max_completion_tokens: int,
-    temperature: float,
+    temperature: float | None = None,
     enable_thinking: bool = True,
-    thinking_effort: ThinkingEffort = "medium",
+    thinking_effort: ThinkingEffort | None = None,
     metadata: dict[str, Any] | None = None,
+    sampling: Sampling | None = None,
 ) -> dict[str, Any]:
     """Assemble provider-aware keyword arguments for ``litellm.completion``.
+
+    Thinking and sampling settings come from the model's entry in
+    :data:`chemberta4.model_profiles.PROFILES`; a model without one, or an
+    effort it does not document, raises ``ValueError``.
 
     Parameters
     ----------
@@ -691,17 +608,20 @@ def build_completion_params(
     messages : list[ChatMessage]
         Conversation to send to the model.
     max_completion_tokens : int
-        Requested maximum output tokens.
-    temperature : float
-        Sampling temperature for providers that allow it. OpenAI reasoning
-        models and Anthropic Claude 4 reasoning-capable models are sent
-        ``temperature=1`` when reasoning controls are enabled.
+        Maximum output tokens, sent as given.
+    temperature : float, optional
+        The caller's own temperature, e.g. DeepRetro's per-attempt schedule.
+        It wins over the table's recommended temperature and loses to
+        ``sampling.temperature``. ``None``: use the table's.
     enable_thinking : bool, optional
-        Whether to send reasoning controls for supported models.
-    thinking_effort : {"low", "medium", "high", "max"}, optional
-        Reasoning effort sent to supported models.
+        Whether to turn the model's thinking on.
+    thinking_effort : {"low", "medium", "high", "xhigh", "max"}, optional
+        Reasoning effort; required with thinking on.
     metadata : dict[str, Any], optional
         Optional LiteLLM metadata for callbacks.
+    sampling : Sampling, optional
+        Sampling given on the command line; each set field wins over the
+        caller's and the table's value.
 
     Returns
     -------
@@ -709,45 +629,63 @@ def build_completion_params(
         Keyword arguments for ``litellm.completion``. For Anthropic models the
         ``messages`` carry ``cache_control`` breakpoints (see
         :func:`apply_prompt_caching`) so the stable system-prompt prefix is
-        served from cache on repeated calls.
+        served from cache on repeated calls. Sampling parameters are sent only
+        to models whose entry accepts them.
 
     Examples
     --------
     >>> messages = [{"role": "user", "content": "Reply OK"}]
-    >>> params = build_completion_params("openai/gpt-4o-mini", messages, 16, 0.0)
-    >>> (params["model"], params["max_completion_tokens"], params["seed"])
-    ('openai/gpt-4o-mini', 16, 42)
-    >>> params = build_completion_params("anthropic/claude-sonnet-4-6", messages, 16, 0.2)
-    >>> (params["max_tokens"], params["temperature"], params["reasoning_effort"])
-    (8192, 1, 'medium')
+    >>> params = build_completion_params("anthropic/claude-sonnet-5-5", messages, 16, 0.2,
+    ...                                  thinking_effort="high")
+    >>> (params["max_tokens"], "temperature" in params, params["reasoning_effort"])
+    (16, False, 'high')
     >>> params = build_completion_params(
-    ...     "hosted_vllm/zai-org/GLM-4.7-Flash", messages, 1024, 0.0,
-    ...     enable_thinking=False,
+    ...     "anthropic/claude-sonnet-5-5", messages, 16, 0.2, enable_thinking=False
     ... )
-    >>> (params["temperature"], params["extra_body"]["chat_template_kwargs"])
-    (0.0, {'enable_thinking': False, 'thinking': False})
     >>> "reasoning_effort" in params
     False
     >>> params = build_completion_params(
-    ...     "hosted_vllm/Qwen/Qwen3.8-27B", messages, 1024, 0.0,
-    ...     thinking_effort="high",
+    ...     "openai/gpt-6-luna", messages, 16, 1.4, enable_thinking=False
     ... )
+    >>> "temperature" in params, "seed" in params, params["reasoning_effort"]
+    (False, False, 'none')
+    >>> params["allowed_openai_params"]
+    ['reasoning_effort']
+    >>> build_completion_params("openai/gpt-6-luna", messages, 16, thinking_effort="max")[
+    ...     "reasoning_effort"]
+    'max'
+    >>> params = build_completion_params(
+    ...     "hosted_vllm/Qwen/Qwen3.8-27B", messages, 1024, enable_thinking=False,
+    ... )
+    >>> params["temperature"], params["top_p"], params["presence_penalty"]
+    (0.7, 0.8, 1.5)
+    >>> params["extra_body"]["chat_template_kwargs"], params["extra_body"]["top_k"]
+    ({'enable_thinking': False, 'thinking': False}, 20)
+    >>> params = build_completion_params(
+    ...     "hosted_vllm/Qwen/Qwen3.8-27B", messages, 1024, 0.3,
+    ...     thinking_effort="xhigh", sampling=Sampling(top_p=0.5),
+    ... )
+    >>> params["temperature"], params["top_p"], params["extra_body"]["min_p"]
+    (0.3, 0.5, 0.0)
     >>> params["extra_body"]["chat_template_kwargs"]["reasoning_effort"]
     'xhigh'
+    >>> build_completion_params("hosted_vllm/Qwen/Qwen3.8-27B", messages, 1024, 0.3,
+    ...                         sampling=Sampling(temperature=0.0),
+    ...                         thinking_effort="low")["temperature"]
+    0.0
+    >>> build_completion_params("hosted_vllm/Qwen/Qwen3.8-27B", messages, 1024,
+    ...                         thinking_effort="high")
+    Traceback (most recent call last):
+    ...
+    ValueError: hosted_vllm/Qwen/Qwen3.8-27B has no thinking effort 'high'; use one of: low, medium, xhigh
     """
+    effort = resolve_effort(model, enable_thinking, thinking_effort, sampling=sampling)
+    profile = profile_for(model)
     selection = resolve_model_selection(model)
-    output_token_limit = resolve_output_token_limit(
-        selection=selection,
-        max_output_tokens=max_completion_tokens,
-        enable_thinking=enable_thinking,
-    )
     params: dict[str, Any] = {
         "model": selection.completion_model,
         "messages": apply_prompt_caching(messages, selection),
-        selection.output_token_param: output_token_limit,
-        "temperature": (
-            1 if selection.requires_temperature_one and enable_thinking else temperature
-        ),
+        selection.output_token_param: max_completion_tokens,
         # Bound every call: a request deadline so a silent provider socket cannot
         # hang indefinitely, and a retry cap so transient errors cannot re-bill
         # full tokens without limit. Both are env-overridable.
@@ -759,38 +697,55 @@ def build_completion_params(
         params["seed"] = 42
     if metadata is not None:
         params["metadata"] = metadata
-    if enable_thinking and selection.supports_reasoning_effort:
-        params["reasoning_effort"] = thinking_effort
-    if selection.provider == "local":
-        params.update(build_local_params(temperature, enable_thinking, thinking_effort))
 
+    # Command line, then the caller's temperature, then the table.
+    sent = Sampling()
+    if profile.accepts_sampling:
+        caller = Sampling(temperature=temperature)
+        sent = (sampling or Sampling()).over(
+            caller.over(profile.sampling(enable_thinking))
+        )
+
+    if selection.provider == "local":
+        params.update(build_local_params(enable_thinking, effort, sent))
+        return params
+
+    params.update(sent.as_dict())
+    if effort is not None:
+        params["reasoning_effort"] = effort
+    elif profile.off_effort is not None:
+        # OpenAI reasoning models reason at "medium" when reasoning_effort is
+        # omitted; hidden reasoning can then exhaust a small budget.
+        params["reasoning_effort"] = profile.off_effort
+    if "reasoning_effort" in params and selection.provider == "openai":
+        # With litellm.drop_params=True, a LiteLLM whose model map predates a
+        # model (e.g. gpt-6-luna) silently strips reasoning_effort; exempt it.
+        params["allowed_openai_params"] = ["reasoning_effort"]
     return params
 
 
 def build_local_params(
-    temperature: float,
     enable_thinking: bool,
-    thinking_effort: ThinkingEffort = "medium",
+    thinking_effort: ThinkingEffort | None,
+    sampling: Sampling,
 ) -> dict[str, Any]:
     """Return the extra ``litellm.completion`` arguments for a local vLLM server.
 
     ``chat_template_kwargs`` carries the chat template's thinking switch under
     both names in use (Qwen3/GLM read ``enable_thinking``, DeepSeek V4 reads
-    ``thinking``; templates ignore keys they don't use). With thinking on it
-    also carries ``reasoning_effort``, mapped through
-    :data:`LOCAL_EFFORT_LEVELS`. ``stop`` and ``include_stop_str_in_output``
-    are vLLM sampling parameters passed through ``extra_body``. With thinking
-    on, sampling follows Qwen's recommendation, so the temperature is raised
-    to at least :data:`LOCAL_THINKING_MIN_TEMPERATURE`.
+    ``thinking``; templates ignore keys they don't use) and, with thinking on,
+    ``reasoning_effort`` as the vendor spells it. ``temperature``, ``top_p`` and
+    ``presence_penalty`` are OpenAI parameters; ``top_k``, ``min_p``, ``stop``
+    and ``include_stop_str_in_output`` are vLLM's and go through ``extra_body``.
 
     Parameters
     ----------
-    temperature : float
-        Requested sampling temperature.
     enable_thinking : bool
         Whether the chat template should open a thinking block.
-    thinking_effort : {"low", "medium", "high", "max"}, optional
-        Reasoning effort; sent only when thinking is on.
+    thinking_effort : str or None
+        Reasoning effort; sent only when given.
+    sampling : Sampling
+        The sampling to send; unset fields are left to the server.
 
     Returns
     -------
@@ -799,28 +754,28 @@ def build_local_params(
 
     Examples
     --------
-    >>> params = build_local_params(0.0, enable_thinking=True)
+    >>> params = build_local_params(True, "low", Sampling(temperature=1.0, top_k=20))
     >>> (params["temperature"], params["extra_body"]["top_k"])
-    (0.6, 20)
-    >>> build_local_params(0.2, enable_thinking=False)["temperature"]
-    0.2
-    >>> build_local_params(0.0, True, "max")["extra_body"]["chat_template_kwargs"]
-    {'enable_thinking': True, 'thinking': True, 'reasoning_effort': 'xhigh'}
+    (1.0, 20)
+    >>> params["extra_body"]["chat_template_kwargs"]
+    {'enable_thinking': True, 'thinking': True, 'reasoning_effort': 'low'}
+    >>> "temperature" in build_local_params(False, None, Sampling())
+    False
     """
     template_kwargs: dict[str, Any] = {"enable_thinking": enable_thinking, "thinking": enable_thinking}
+    if thinking_effort is not None:
+        template_kwargs["reasoning_effort"] = thinking_effort
     extra_body: dict[str, Any] = {
         "chat_template_kwargs": template_kwargs,
         "stop": list(LOCAL_STOP_SEQUENCES),
         "include_stop_str_in_output": True,
     }
-    if enable_thinking:
-        template_kwargs["reasoning_effort"] = LOCAL_EFFORT_LEVELS[thinking_effort]
-        temperature = max(temperature, LOCAL_THINKING_MIN_TEMPERATURE)
-        extra_body.update(top_p=LOCAL_THINKING_TOP_P, top_k=LOCAL_THINKING_TOP_K)
+    values = sampling.as_dict()
+    extra_body.update({k: values.pop(k) for k in ("top_k", "min_p") if k in values})
     return {
         "api_base": os.getenv(LOCAL_API_BASE_ENV_VAR, DEFAULT_LOCAL_API_BASE),
         "api_key": os.getenv(LOCAL_API_KEY_ENV_VAR, DEFAULT_LOCAL_API_KEY),
-        "temperature": temperature,
+        **values,
         "extra_body": extra_body,
     }
 

@@ -1,6 +1,6 @@
 # Copied from DeepRetro: deepretro/utils/llm.py
-# Commit bf9acf0 (2026-10-30). Only import paths were rewritten.
-# Do not edit by hand; see DEEPRETRO.md to re-sync.
+# Commit bf9acf0 (2026-10-30). Import paths rewritten, plus local edits
+# listed in DEEPRETRO.md ("Edits since the copy"). Record any new edit there.
 """LLM-based single-step retrosynthesis helpers.
 
 This module calls chat-completion LLMs through LiteLLM, parses tagged model
@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+from datetime import datetime, timezone
 from typing import Any, cast
 
 import litellm
@@ -27,6 +28,7 @@ from chemberta4.deepretro.llm_helpers import (
     ChatMessage,
     Pathway,
     PromptMode,
+    Sampling,
     ThinkingEffort,
     is_enabled,
     resolve_model_selection,
@@ -39,6 +41,7 @@ from chemberta4.deepretro.llm_interface import (
 )
 from chemberta4.deepretro.llm_trace import include_reasoning_in_langfuse_output
 from chemberta4.deepretro.utils_molecule import validity_check
+from chemberta4.evaluation.backends.base import usage_fields
 
 load_dotenv()
 
@@ -139,12 +142,14 @@ def build_messages(
 def call_LLM(
     molecule: str,
     model: str = "claude-opus-4-6",
-    temperature: float = 0.0,
+    temperature: float | None = None,
     messages: list[ChatMessage] | None = None,
     prompt_mode: PromptMode | None = None,
     enable_thinking: bool = True,
-    thinking_effort: ThinkingEffort = "medium",
+    thinking_effort: ThinkingEffort | None = None,
     max_output_tokens: int | None = None,
+    usage: dict[str, Any] | None = None,
+    sampling: Sampling | None = None,
 ) -> tuple[int, str]:
     """Call an LLM for single-step retrosynthesis.
 
@@ -155,7 +160,7 @@ def call_LLM(
     model : str, optional
         LiteLLM model identifier, optionally with ``:adv``.
     temperature : float, optional
-        Sampling temperature.
+        Sampling temperature. ``None``: the model's table value.
     messages : list[ChatMessage], optional
         Explicit chat messages. When provided, default prompt construction is
         skipped.
@@ -163,10 +168,16 @@ def call_LLM(
         Prompt-mode override.
     enable_thinking : bool, optional
         Whether provider-supported reasoning controls should be sent.
-    thinking_effort : {"low", "medium", "high", "max"}, optional
-        Provider reasoning effort when supported.
+    thinking_effort : {"low", "medium", "high", "xhigh", "max"}, optional
+        Reasoning effort; required with thinking on.
     max_output_tokens : int, optional
         Output token override. Defaults to the selected prompt configuration.
+    usage : dict, optional
+        When given, updated in place with the call's token counts
+        (``input_tokens``, ``output_tokens``, ``reasoning_tokens``,
+        ``reasoning_chars``) and ``stop_reason``. The return value is unchanged.
+    sampling : Sampling, optional
+        Command-line sampling; wins over ``temperature`` and the table.
 
     Returns
     -------
@@ -194,8 +205,12 @@ def call_LLM(
         enable_thinking=enable_thinking,
         thinking_effort=thinking_effort,
         max_output_tokens=max_output_tokens,
+        sampling=sampling,
     )
     response = interface.call(request)
+    if usage is not None:
+        usage.update(response.usage)
+        usage["stop_reason"] = response.stop_reason
     return response.status_code, response.text
 
 
@@ -570,9 +585,10 @@ def llm_pipeline(
     hallucination_check: str | bool = "False",
     prompt_mode: PromptMode | None = None,
     enable_thinking: bool = True,
-    thinking_effort: ThinkingEffort = "medium",
+    thinking_effort: ThinkingEffort | None = None,
     max_output_tokens: int | None = None,
     trace: list[dict[str, Any]] | None = None,
+    sampling: Sampling | None = None,
 ) -> tuple[list[Pathway], list[str], list[float]]:
     """Run the end-to-end single-step retrosynthesis LLM pipeline.
 
@@ -592,15 +608,20 @@ def llm_pipeline(
         Prompt-mode override.
     enable_thinking : bool, optional
         Whether provider-supported reasoning controls should be sent.
-    thinking_effort : {"low", "medium", "high", "max"}, optional
-        Provider reasoning effort when supported.
+    thinking_effort : {"low", "medium", "high", "xhigh", "max"}, optional
+        Reasoning effort; required with thinking on.
     max_output_tokens : int, optional
         Output token override for each LLM call.
+    sampling : Sampling, optional
+        Command-line sampling. Its ``temperature``, when set, replaces the
+        per-attempt schedule; its other fields win over the table's.
     trace : list of dict, optional
         When given, one dict is appended per attempt with ``attempt``,
         ``temperature``, ``model``, ``status`` (the outcome of that attempt: the
         failing status, 204 if every pathway was filtered out, else 200) and ``raw`` (the response
-        text, ``None`` if the call produced none). The return value is unchanged.
+        text, ``None`` if the call produced none), plus ``stop_reason``, the token
+        counts of :func:`~chemberta4.evaluation.backends.base.usage_fields` and a
+        UTC ``timestamp``. The return value is unchanged.
 
     Returns
     -------
@@ -623,6 +644,8 @@ def llm_pipeline(
 
     for attempt in range(max_attempts):
         temperature = round(attempt * TEMPERATURE_STEP, 2)
+        if sampling is not None and sampling.temperature is not None:
+            temperature = sampling.temperature
         current_model = model
         if resolve_model_selection(model).family == "deepseek" and attempt > 0:
             current_model = FALLBACK_MODEL
@@ -638,6 +661,7 @@ def llm_pipeline(
                 enable_thinking=enable_thinking,
                 thinking_effort=thinking_effort,
                 max_output_tokens=max_output_tokens,
+                sampling=sampling,
             )
         )
         status = response.status_code
@@ -648,6 +672,9 @@ def llm_pipeline(
             "model": current_model,
             "status": status,
             "raw": response_text,
+            "stop_reason": response.stop_reason,
+            **usage_fields(response.usage),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
         if trace is not None:
             trace.append(entry)

@@ -87,7 +87,7 @@ def test_canonicalize_pathways_keeps_shape_and_unparseable():
 # --------------------------------------------------------------------------
 # hybrid_views
 # --------------------------------------------------------------------------
-BASE = {"mol_no": 0, "input": "P", "output": "R", "model_id": "m"}
+BASE = {"mol_no": 0, "input": "P", "ground_truth": "R", "model_id": "m"}
 
 
 LLM = {"proposals": [["B"]]}
@@ -281,6 +281,26 @@ def test_autosolve_logs_the_pipeline_output_before_ranking(monkeypatch, stub_sco
     assert len(rec["explanations"]) == len(rec["confidence"]) == 3
 
 
+def test_pipeline_mode_sums_token_usage_over_attempts(monkeypatch):
+    import chemberta4.deepretro.llm as llm
+
+    def fake_pipeline(smiles, **kwargs):
+        kwargs["trace"].extend([
+            {"attempt": 0, "status": 504, "input_tokens": 100, "output_tokens": 1024,
+             "reasoning_tokens": None},
+            {"attempt": 1, "status": 200, "input_tokens": 100, "output_tokens": 300,
+             "reasoning_tokens": 40},
+        ])
+        return [A], ["e"], [0.5]
+
+    monkeypatch.setattr(llm, "llm_pipeline", fake_pipeline)
+    rec = task.generate_one(ROW, 0, model="m", mode="pipeline")
+    assert (rec["input_tokens"], rec["output_tokens"]) == (200, 1324)
+    assert rec["reasoning_tokens"] == 40
+    assert rec["total_tokens"] == 1524
+    assert "timestamp" in rec
+
+
 def test_pipeline_mode_is_not_capped(monkeypatch):
     stub_pipeline(monkeypatch, [A, B, C, D])
     assert len(task.generate_one(ROW, 0, model="m", mode="pipeline")["proposals"]) == 4
@@ -395,8 +415,21 @@ def resolve_args(argv: list[str], config: dict | None = None):
     spec = importlib.util.spec_from_file_location("evaluate_script", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    args = module.build_parser().parse_args(["--task", "retrosynthesis", "--model", "m", *argv])
+    if "--model" not in argv:
+        # Any model in chemberta4/model_profiles.py; an unknown one is refused.
+        argv = ["--model", "hosted_vllm/Qwen/Qwen3.8-27B", *argv]
+    args = module.build_parser().parse_args(["--task", "retrosynthesis", *argv])
     return module.resolve(args, config or {})
+
+
+def test_settings_are_checked_against_the_model_table():
+    with pytest.raises(SystemExit, match="no profile"):
+        resolve_args(["--model", "hosted_vllm/m"])
+    with pytest.raises(SystemExit, match="needs --thinking-effort"):
+        resolve_args(["--thinking"])
+    args = resolve_args(["--thinking", "--thinking-effort", "xhigh", "--top-p", "0.5"])
+    assert args.thinking_effort == "xhigh"
+    assert args.sampling.top_p == 0.5 and args.sampling.temperature is None
 
 
 def test_autosolve_defaults_to_deepretros_checks_model_and_k():
@@ -404,7 +437,7 @@ def test_autosolve_defaults_to_deepretros_checks_model_and_k():
     assert args.stability_check is True
     assert args.hallucination_check is True
     assert args.az_model == "Pistachio_100+"
-    assert args.top_k == 3
+    assert args.max_pathways == 3
 
 
 @pytest.mark.parametrize("mode", ["raw", "pipeline"])
