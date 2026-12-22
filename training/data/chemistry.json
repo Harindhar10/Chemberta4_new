@@ -1,0 +1,6 @@
+[
+  {"instruction": "Return only the molecular formula for this SMILES.", "input": "CCO", "output": "C2H6O"},
+  {"instruction": "Return only the molecular formula for this SMILES.", "input": "c1ccccc1", "output": "C6H6"},
+  {"instruction": "Return only the molecular formula for this SMILES.", "input": "CC(=O)O", "output": "C2H4O2"},
+  {"instruction": "Return only the molecular formula for this SMILES.", "input": "CC(C)O", "output": "C3H8O"}
+]

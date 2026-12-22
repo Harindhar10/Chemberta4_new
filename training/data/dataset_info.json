@@ -1,0 +1,11 @@
+{
+  "chemistry_demo": {
+    "file_name": "chemistry.json",
+    "formatting": "alpaca",
+    "columns": {
+      "prompt": "instruction",
+      "query": "input",
+      "response": "output"
+    }
+  }
+}

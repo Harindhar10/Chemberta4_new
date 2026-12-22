@@ -2,8 +2,9 @@
 
 **chemberta4 is a library for benchmarking open-source models on chemistry, and for
 mid- and post-training them.** Today it evaluates models on three benchmarks:
-MoleculeNet, single-step retrosynthesis and ChemLLMBench. More is on the way: ChemEval and
-model training (see [Roadmap](#roadmap)).
+MoleculeNet, single-step retrosynthesis and ChemLLMBench. The
+[training guide](training/README.md) includes two-step LoRA examples for
+supervised fine-tuning with Qwen3-8B and Qwen3.8-27B.
 
 **How it works, in three steps:**
 
@@ -473,6 +474,7 @@ src/chemberta4/
   deepretro/                  copied from DeepRetro; see DEEPRETRO.md
 scripts/                      prepare_data.py, evaluate.py
 configs/                      example YAML configs
+training/                     LlamaFactory recipes and shared demo data
 tests/                        pytest suite
 ```
 
@@ -481,6 +483,6 @@ tests/                        pytest suite
 Coming next:
 
 - **ChemEval**.
-- **Model training**: mid- and post-training of open-source models.
+- **Model training** — add recipes for more models and expand mid- and post-training support.
 
 The repository map artifact covers the intended shape.
