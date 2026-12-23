@@ -1,5 +1,7 @@
 # Qwen3.8-27B LoRA trial
 
+For the chemistry mixture, use [continued pretraining](../README.md#chemistry-mixture-continued-pretraining) with `pretrain.yaml`. The commands below run the supervised demo.
+
 Follow the [shared setup](../README.md) and run from `training/` on a BF16-capable GPU.
 Plan for an 80 GB GPU. The base weights alone occupy roughly 54 GB in BF16.
 Actual peak memory depends on the training stack. This example uses ordinary LoRA

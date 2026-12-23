@@ -18,12 +18,57 @@ If your host needs a specific CUDA build of PyTorch, install it before
 LlamaFactory. Both Qwen recipes share this environment.
 
 ```bash
-python -m pip install "llamafactory @ git+https://github.com/hiyouga/LlamaFactory.git@main" "transformers==5.8.0"
+python -m pip install "llamafactory @ git+https://github.com/hiyouga/LlamaFactory.git@6f0ec85c4aca070985c00aaf9f4984f6d84bc759" "transformers==5.8.0" "datasets==4.0.0" jinja2 pyyaml
 python -m pip check
 python -c 'import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported(); print(torch.cuda.get_device_name(0))'
 ```
 
-## Recipes
+## Chemistry mixture continued pretraining
+
+After GPU setup, select one BF16 CUDA GPU. Plan for 80 GB for the larger
+model and enough disk for both base models, checkpoints and adapters.
+
+```bash
+CUDA_VISIBLE_DEVICES=0 python run_mixture.py
+```
+
+The launcher prepares both datasets, runs a two-step smoke test for each
+model, then trains the 8B and 27B adapters sequentially from their respective
+base weights. Each full run uses one epoch, LoRA rank 8, a constant 1e-4
+learning rate and two sequences per optimizer update. Vision components
+remain frozen on the 27B model. Each run evaluates on the supplied validation
+split. The launcher reloads each full adapter in a fresh process for another
+validation pass and stops on missing artifacts or non-finite metrics.
+
+The [mixture](https://huggingface.co/datasets/sauravroy34/chem_mixture_tokens_100000)
+is pinned in `prepare_mixture.py`. Each `pretrain.yaml` pins its model and
+tokenizer. Preparation shuffles only the 1,554 training rows with seed 42
+and maps the 188 `valid` rows to `validation`. It renders instruction JSON
+with the model's chat template and preserves the other sources as plain
+text. All tokens participate in causal language modeling, including user
+messages. EOS separates documents. Packing keeps the final partial block.
+Both models produce 53 training and 10 validation blocks at 2,048 tokens.
+Validation measures loss on the same source mixture and cannot establish
+downstream chemistry performance.
+
+To prepare data alone or rerun one model, use the following commands from
+`training/`. Run preparation before using either YAML directly. The split
+names in the recipes refer to the saved DatasetDict under `data/tokenized/`.
+
+```bash
+python prepare_mixture.py
+CUDA_VISIBLE_DEVICES=0 llamafactory-cli train qwen3_8b_lora/pretrain.yaml
+CUDA_VISIBLE_DEVICES=0 llamafactory-cli train qwen38_27b_lora/pretrain.yaml
+```
+
+The launcher requires fresh output paths. It writes smoke tests under
+`outputs/<recipe>/chem_mixture_smoke/` and full runs under
+`outputs/<recipe>/chem_mixture/`. Look for `adapter_model.safetensors`,
+`adapter_config.json`, `train_results.json`, `eval_results.json` and
+`reload/eval_results.json`. Keep the corresponding base weights to use
+each adapter. Archive previous runs or change `output_dir` before repeating.
+
+## Supervised fine-tuning demos
 
 | Recipe | Task | GPU guidance |
 | --- | --- | --- |

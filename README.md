@@ -3,8 +3,8 @@
 **chemberta4 is a library for benchmarking open-source models on chemistry, and for
 mid- and post-training them.** Today it evaluates models on three benchmarks:
 MoleculeNet, single-step retrosynthesis and ChemLLMBench. The
-[training guide](training/README.md) includes two-step LoRA examples for
-supervised fine-tuning with Qwen3-8B and Qwen3.8-27B.
+[training guide](training/README.md) covers LoRA continued pretraining on the chemistry mixture
+and two-step supervised fine-tuning demos for Qwen3-8B and Qwen3.8-27B.
 
 **How it works, in three steps:**
 

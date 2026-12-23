@@ -1,0 +1,34 @@
+model_name_or_path: Qwen/Qwen3.8-27B
+model_revision: 37561816e66b5b9153b1b64c10968c18c1e6f4a0
+template: qwen3_8
+
+stage: pt
+do_train: true
+finetuning_type: lora
+lora_target: all
+lora_rank: 8
+lora_alpha: 16
+lora_dropout: 0.05
+freeze_vision_tower: true
+freeze_multi_modal_projector: true
+
+# LlamaFactory requires both names even when loading tokenized splits.
+dataset: train
+eval_dataset: validation
+tokenized_path: data/tokenized/qwen38_27b_lora
+cutoff_len: 2048
+do_eval: true
+per_device_eval_batch_size: 1
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 2
+gradient_checkpointing: true
+bf16: true
+learning_rate: 1.0e-4
+lr_scheduler_type: constant
+num_train_epochs: 1.0
+seed: 42
+
+output_dir: outputs/qwen38_27b_lora/chem_mixture
+logging_steps: 1
+save_strategy: epoch
+report_to: none

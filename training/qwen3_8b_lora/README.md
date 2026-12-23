@@ -1,5 +1,7 @@
 # Qwen3-8B LoRA
 
+For the chemistry mixture, use [continued pretraining](../README.md#chemistry-mixture-continued-pretraining) with `pretrain.yaml`. The commands below run the supervised demo.
+
 This recipe fine-tunes [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B)
 with the [LlamaFactory Qwen3 template](https://github.com/hiyouga/LlamaFactory/blob/main/src/llamafactory/data/template.py).
 Thinking is disabled because the shared chemistry examples contain only final answers.
