@@ -5,21 +5,30 @@ relative to this directory. Each recipe has its own configuration and checkpoint
 
 ## GPU setup
 
-On a Linux CUDA host, start at the repository root and create a separate
-environment for training.
+Use a Linux CUDA host with Python 3.11 or newer and `uv` installed.
+From the repository root, create a separate environment for both Qwen recipes.
 
-```bash
-cd training
-python3.11 -m venv .venv
-source .venv/bin/activate
+```sh
+python3 -m venv /venv/chemberta-training
+
+uv pip install --python /venv/chemberta-training/bin/python --upgrade pip
 ```
 
-If your host needs a specific CUDA build of PyTorch, install it before
-LlamaFactory. Both Qwen recipes share this environment.
+If your host needs a specific CUDA build of PyTorch, install it in
+`/venv/chemberta-training` before installing LlamaFactory.
 
-```bash
-python -m pip install "llamafactory @ git+https://github.com/hiyouga/LlamaFactory.git@6f0ec85c4aca070985c00aaf9f4984f6d84bc759" "transformers==5.8.0" "datasets==4.0.0" jinja2 pyyaml
-python -m pip check
+```sh
+uv pip install --python /venv/chemberta-training/bin/python \
+    "llamafactory @ git+https://github.com/hiyouga/LlamaFactory.git@6f0ec85c4aca070985c00aaf9f4984f6d84bc759" \
+    "transformers==5.8.0" \
+    "datasets==4.0.0" \
+    jinja2 \
+    pyyaml
+
+uv pip check --python /venv/chemberta-training/bin/python
+
+source /venv/chemberta-training/bin/activate
+cd training
 python -c 'import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported(); print(torch.cuda.get_device_name(0))'
 ```
 
