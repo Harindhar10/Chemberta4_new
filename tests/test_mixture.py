@@ -41,9 +41,39 @@ def test_packing_preserves_tokens_and_document_boundaries(size):
     assert [t for block in result["input_ids"] for t in block] == [67, 0] + [67] * 6 + [
         0
     ]
-    for ids, mask in zip(result["input_ids"], result["attention_mask"], strict=True):
+    for ids, mask, positions in zip(
+        result["input_ids"],
+        result["attention_mask"],
+        result["position_ids"],
+        strict=True,
+    ):
         assert 2 <= len(ids) <= size
-        assert mask == [1] * len(ids)
+        assert len(mask) == len(positions) == len(ids)
+        assert mask[0] == 1 and positions[0] == 0
+        for i in range(1, len(ids)):
+            # A new row starts right after each EOS (token 0).
+            new = ids[i - 1] == 0
+            assert mask[i] == mask[i - 1] + new
+            assert positions[i] == (0 if new else positions[i - 1] + 1)
+
+
+def test_packing_marks_rows():
+    rows = [{"source": "smiles", "text": text} for text in ("C", "CC", "CCCC")]
+    result = mixture.pack(rows, Tokenizer(), 6)
+    assert result["attention_mask"] == [[1, 1, 2, 2, 2, 3], [1, 1, 1, 1]]
+    assert result["position_ids"] == [[0, 1, 0, 1, 2, 0], [0, 1, 2, 3]]
+
+
+def test_packing_records_sources():
+    texts = (("smiles", "C"), ("fineweb", "CC"), ("smiles", "CCC"))
+    rows = [{"source": source, "text": text} for source, text in texts]
+    sources = mixture.source_names(rows)
+    assert sources == ["fineweb", "smiles"]
+    # 2 + 3 + 4 tokens in blocks of 8 leave one token, so the tail takes two.
+    result = mixture.pack(rows, Tokenizer(), 8, ["chempile", *sources])
+    assert result["source_ids"] == [[2, 2, 1, 1, 1, 2, 2], [2, 2]]
+    for block, kinds in zip(result["input_ids"], result["source_ids"], strict=True):
+        assert len(block) == len(kinds)
 
 
 def test_mixture_recipes():
@@ -55,6 +85,7 @@ def test_mixture_recipes():
         assert config["do_eval"] and config["eval_dataset"] == "validation"
         assert config["num_train_epochs"] == 1 and "max_steps" not in config
         assert config["cutoff_len"] == 2048
+        assert config["flash_attn"] == "sdpa"
     assert (
         configs[1]["freeze_vision_tower"] and configs[1]["freeze_multi_modal_projector"]
     )

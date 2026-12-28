@@ -11,6 +11,7 @@ RECIPES = ("qwen3_8b_lora", "qwen38_27b_lora")
 DATASET = "sauravroy34/chem_mixture_tokens_100000"
 REVISION = "8457b4507a8542ad73ca997513605ed939799262"
 SPLITS = {"train": ("train", 1554), "valid": ("validation", 188)}
+SOURCES_FILE = "sources.json"
 
 
 def recipe(name):
@@ -44,13 +45,50 @@ def encode(row, tokenizer):
     return ids
 
 
-def pack(rows, tokenizer, length):
-    tokens = [token for row in rows for token in encode(row, tokenizer)]
-    blocks = [tokens[i : i + length] for i in range(0, len(tokens), length)]
+def source_names(*splits):
+    """Sorted source names, shared by every split so their ids agree."""
+    return sorted({row["source"] for rows in splits for row in rows})
+
+
+def pack(rows, tokenizer, length, sources=None):
+    """Pack rows into blocks, recording which row each token belongs to.
+
+    attention_mask holds row indices 1, 2, 3... restarting in every block, and
+    position_ids restart at each row and block. document_collator turns the
+    indices into a block-diagonal causal mask; a stock collator would read
+    them as plain ones and let rows attend to each other. source_ids gives
+    each token's position in sources, for per-source losses.
+    """
+    sources = sources or source_names(rows)
+    tokens, owners, kinds = [], [], []
+    for index, row in enumerate(rows):
+        ids = encode(row, tokenizer)
+        tokens += ids
+        owners += [index] * len(ids)
+        kinds += [sources.index(row["source"])] * len(ids)
+    blocks, groups, source_ids = (
+        [values[i : i + length] for i in range(0, len(values), length)]
+        for values in (tokens, owners, kinds)
+    )
     # A single token has no causal training target.
     if len(blocks) > 1 and len(blocks[-1]) == 1:
-        blocks[-1].insert(0, blocks[-2].pop())
-    return {"input_ids": blocks, "attention_mask": [[1] * len(b) for b in blocks]}
+        for parts in (blocks, groups, source_ids):
+            parts[-1].insert(0, parts[-2].pop())
+    masks, positions = [], []
+    for group in groups:
+        mask, position = [1], [0]
+        for previous, owner in zip(group, group[1:]):
+            new = owner != previous
+            mask.append(mask[-1] + new)
+            position.append(0 if new else position[-1] + 1)
+        masks.append(mask)
+        positions.append(position)
+    return {
+        "input_ids": blocks,
+        "attention_mask": masks,
+        "position_ids": positions,
+        "source_ids": source_ids,
+    }
 
 
 def prepare(raw, config):
@@ -65,13 +103,14 @@ def prepare(raw, config):
     ):
         raise ValueError("Expected a distinct EOS token for causal training")
     result = DatasetDict()
+    sources = source_names(*(raw[split] for split in SPLITS))
     for source, (target, count) in SPLITS.items():
         rows = list(raw[source])
         if len(rows) != count:
             raise ValueError(f"Expected {count} rows in {source}, got {len(rows)}")
         if source == "train":
             random.Random(config["seed"]).shuffle(rows)
-        data = pack(rows, tokenizer, config["cutoff_len"])
+        data = pack(rows, tokenizer, config["cutoff_len"], sources)
         result[target] = Dataset.from_dict(data)
         print(
             model,
@@ -84,14 +123,24 @@ def prepare(raw, config):
             "blocks",
             flush=True,
         )
-    result.save_to_disk(str(ROOT / config["tokenized_path"]))
+        kinds = [kind for block in data["source_ids"] for kind in block]
+        for index, name in enumerate(sources):
+            print(f"  {name}: {kinds.count(index)} tokens", flush=True)
+    output = ROOT / config["tokenized_path"]
+    result.save_to_disk(str(output))
+    (output / SOURCES_FILE).write_text(json.dumps(sources))
 
 
-def main():
+def load_sources(config):
+    """Source names saved with a recipe's tokenized data, in source_ids order."""
+    return json.loads((ROOT / config["tokenized_path"] / SOURCES_FILE).read_text())
+
+
+def main(names=RECIPES):
     from datasets import load_dataset
 
     raw = load_dataset(DATASET, revision=REVISION)
-    for name in RECIPES:
+    for name in names:
         prepare(raw, recipe(name))
 
 

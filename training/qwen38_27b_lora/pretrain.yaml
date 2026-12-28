@@ -2,6 +2,9 @@ model_name_or_path: Qwen/Qwen3.8-27B
 model_revision: 37561816e66b5b9153b1b64c10968c18c1e6f4a0
 template: qwen3_8
 
+# document_collator needs a custom 4D mask, which flash-attn would ignore.
+flash_attn: sdpa
+
 stage: pt
 do_train: true
 finetuning_type: lora

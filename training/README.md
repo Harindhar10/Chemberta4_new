@@ -22,6 +22,8 @@ uv pip install --python /venv/chemberta-training/bin/python \
     "llamafactory @ git+https://github.com/hiyouga/LlamaFactory.git@6f0ec85c4aca070985c00aaf9f4984f6d84bc759" \
     "transformers==5.8.0" \
     "datasets==4.0.0" \
+    "wandb==0.31.0" \
+    huggingface_hub \
     jinja2 \
     pyyaml
 
@@ -34,20 +36,34 @@ python -c 'import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16
 
 ## Chemistry mixture continued pretraining
 
-After GPU setup, select one BF16 CUDA GPU. Plan for 80 GB for the larger
-model and enough disk for both base models, checkpoints and adapters.
+The launcher trains **Qwen3-8B only**. Supply a Hugging Face token with
+permission to create and write model repositories in `HF_TOKEN` and your
+Weights & Biases key in `WANDB_API_KEY` via the host's secret manager or shell.
+The launcher publishes the validated adapter **publicly** to
+`<HF username>/qwen3-8b-chem-lora`. Later runs update the same public repository.
+An existing private repository with that name stops the run.
 
 ```bash
 CUDA_VISIBLE_DEVICES=0 python run_mixture.py
 ```
 
-The launcher prepares both datasets, runs a two-step smoke test for each
-model, then trains the 8B and 27B adapters sequentially from their respective
-base weights. Each full run uses one epoch, LoRA rank 8, a constant 1e-4
-learning rate and two sequences per optimizer update. Vision components
-remain frozen on the 27B model. Each run evaluates on the supplied validation
-split. The launcher reloads each full adapter in a fresh process for another
-validation pass and stops on missing artifacts or non-finite metrics.
+The launcher prepares the 8B dataset and runs a local two-step smoke test.
+Full training uses one epoch, LoRA rank 8, a constant 1e-4 learning rate
+and two sequences per optimizer update. One online W&B run in
+`chemberta4-training` records the recipe, package and data revisions, parameter
+counts, system metrics sampled every five seconds across the process tree, training metrics every
+step, and validation loss and perplexity every five steps and at completion.
+The launcher streams Trainer callbacks to W&B, so the standalone YAML keeps
+`report_to: none` to avoid duplicate reporting.
+
+The adapter is reloaded in a fresh process and evaluated before publication.
+The W&B summary includes reload results, the Hub URL and the commit ID.
+Only the adapter, tokenizer, model card, selected settings and numeric
+results are uploaded. Checkpoints and optimizer state stay local.
+
+If publication fails after validation, keep the output directory intact and
+run `python run_mixture.py --publish-only` with the same accounts to recheck
+the files, resume the same W&B run and retry upload without a GPU.
 
 The [mixture](https://huggingface.co/datasets/sauravroy34/chem_mixture_tokens_100000)
 is pinned in `prepare_mixture.py`. Each `pretrain.yaml` pins its model and
@@ -55,20 +71,38 @@ tokenizer. Preparation shuffles only the 1,554 training rows with seed 42
 and maps the 188 `valid` rows to `validation`. It renders instruction JSON
 with the model's chat template and preserves the other sources as plain
 text. All tokens participate in causal language modeling, including user
-messages. EOS separates documents. Packing keeps the final partial block.
+messages. EOS ends each row. Packing keeps the final partial block.
+Each token attends only to earlier tokens of its own row, never to other rows
+packed into the same block. `pack()` records row indices and per-row positions,
+and `document_collator.py` turns them into a block-diagonal causal mask with
+SDPA attention. The first token of each row has no training target. A row
+split across two blocks loses its earlier part in the second block. Losses are
+not comparable with runs that attended across rows.
+
+Training and validation loss are also logged for each mixture source, as
+`train/loss_<source>`, `eval/loss_<source>` and `eval/perplexity_<source>`. They
+also appear in `eval_results.json`. Each value is the mean over that source's
+predicted tokens since the last log. Preparation writes the source names to
+`sources.json` beside the tokenized splits and prints each source's token count.
+Per-step training curves are noisy: one update sees only two blocks, so a rare
+source can be missing from a step. Compare the validation curves instead.
 Both models produce 53 training and 10 validation blocks at 2,048 tokens.
 Validation measures loss on the same source mixture and cannot establish
 downstream chemistry performance.
 
-To prepare data alone or rerun one model, use the following commands from
-`training/`. Run preparation before using either YAML directly. The split
+For standalone local training without tracking or publication, use the commands from
+`training/`. Run preparation before using the YAML directly. The split
 names in the recipes refer to the saved DatasetDict under `data/tokenized/`.
 
 ```bash
-python prepare_mixture.py
-CUDA_VISIBLE_DEVICES=0 llamafactory-cli train qwen3_8b_lora/pretrain.yaml
-CUDA_VISIBLE_DEVICES=0 llamafactory-cli train qwen38_27b_lora/pretrain.yaml
+python -c 'import prepare_mixture as m; m.main(("qwen3_8b_lora",))'
+CUDA_VISIBLE_DEVICES=0 python document_collator.py qwen3_8b_lora/pretrain.yaml
 ```
+
+Do not use `llamafactory-cli train` with these recipes: its pretraining
+collator reads the row indices as plain ones and lets rows attend to each other.
+The collator refuses flash-attn and models with non-full attention layers, such
+as hybrid linear-attention models, because those would ignore the mask.
 
 The launcher requires fresh output paths. It writes smoke tests under
 `outputs/<recipe>/chem_mixture_smoke/` and full runs under
