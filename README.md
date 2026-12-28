@@ -1,8 +1,10 @@
 # chemberta4
 
 **chemberta4 is a library for benchmarking open-source models on chemistry, and for
-mid- and post-training them.** Today it evaluates models on three benchmarks:
-MoleculeNet, single-step retrosynthesis and ChemLLMBench. The
+mid- and post-training them.** Today it evaluates models on three chemistry benchmarks
+(MoleculeNet, single-step retrosynthesis and ChemLLMBench) and on two general
+instruction-following benchmarks (IFEval and IFBench), which show whether chemistry
+training costs the model its ability to follow instructions. The
 [training guide](training/README.md) covers LoRA continued pretraining on the chemistry mixture
 and two-step supervised fine-tuning demos for Qwen3-8B and Qwen3.8-27B.
 
@@ -83,6 +85,37 @@ scaffold similarity.
   (`uv pip install -e '.[chemllmbench]'`). FCD also needs `fcd` to be importable, otherwise
   it is NaN.
 
+### IFEval and IFBench: instruction following
+
+Verifiable constraints such as "no commas", "exactly 3 bullet points" or "answer in
+lowercase", checked by code rather than by a judge model.
+
+| Task | Prompts | Constraints | Headline metric |
+| --- | --- | --- | --- |
+| `ifeval` | 541 ([google/IFEval](https://huggingface.co/datasets/google/IFEval)) | 25 types | prompt-level strict accuracy |
+| `ifbench` | 300 ([allenai/IFBench](https://github.com/allenai/IFBench)) | 58 new, out-of-distribution types | prompt-level loose accuracy |
+
+- **Scored by IFBench's own code, not a copy.** `prepare_data.py` clones the IFBench repo
+  at a pinned commit into `data/raw/instruction_following/IFBench` (or set
+  `IFBENCH_DIR` to an existing checkout). Scoring then runs its `run_eval.py`, unchanged,
+  on the run's answers. Its registry also contains the 25 original IFEval checkers
+  (verbatim from google-research), so the same script scores both benchmarks. The commit
+  is recorded in `run_config.json`.
+- **Install the `ifeval` extra** for the scorer's dependencies (`absl-py`, `langdetect`,
+  `nltk`, …): `uv pip install -e '.[ifeval]'`.
+- **Metrics:** prompt-level (all of a prompt's instructions followed) and
+  instruction-level, each strict and loose. Loose also accepts the answer with markdown
+  `*` or its first or last line removed. `summary.json` adds accuracy per instruction
+  category.
+- **Settings:** each prompt is sent alone as a user message, zero-shot. The token cap
+  defaults to 2048 without thinking (16384 with), because some prompts ask for 300+ words.
+  Sampling follows the model's profile like every other task. Published IFEval numbers are
+  usually greedy, so pass `--temperature 0` to compare with them.
+- **A thinking model is scored on its final answer only.** The reasoning trace is split
+  off first. An answer cut off by the token cap counts as empty (`truncated_rate` in
+  `metrics.csv`).
+- Code is Apache-2.0; the IFBench data is ODC-BY-1.0.
+
 ### Comparable with earlier results
 
 MoleculeNet and retrosynthesis use the same prompts and metrics as the earlier Claude/GPT
@@ -126,6 +159,7 @@ vLLM and the evaluation code share one environment. The optional extras:
 - `score`: installs deepchem. It is needed to build the MoleculeNet splits and to compute
   ROC-AUC and RMSE.
 - `chemllmbench`: scikit-learn plus the caption and design metrics for ChemLLMBench.
+- `ifeval`: the IFBench scorer's dependencies, for IFEval and IFBench.
 - `wandb`: optional logging to Weights & Biases.
 - `hub`: only needed to publish results to the Hugging Face Hub.
 - `dev`: tests.
@@ -139,6 +173,8 @@ Copy [.env.example](.env.example) to `.env` and fill in what you need (see
 python scripts/prepare_data.py --task moleculenet      # DeepChem scaffold splits
 python scripts/prepare_data.py --task retrosynthesis   # copies USPTO-50k test sets
 python scripts/prepare_data.py --task chemllmbench     # downloads ChemLLMBench sources
+python scripts/prepare_data.py --task ifeval           # IFEval prompts + IFBench scorer checkout
+python scripts/prepare_data.py --task ifbench          # IFBench scorer checkout (holds the prompts)
 ```
 
 MoleculeNet writes to `data/processed/`, which is gitignored.
@@ -177,6 +213,10 @@ python scripts/evaluate.py --task retrosynthesis \
 # ChemLLMBench: every task, zero- and 10-shot, random examples
 python scripts/evaluate.py --task chemllmbench \
     --model hosted_vllm/Qwen/Qwen3.8-27B --shots 0,10 --strategy random
+
+# IFEval and IFBench: every prompt
+python scripts/evaluate.py --task ifeval  --model hosted_vllm/Qwen/Qwen3.8-27B
+python scripts/evaluate.py --task ifbench --model hosted_vllm/Qwen/Qwen3.8-27B
 ```
 
 ### 5. Read the results
@@ -188,7 +228,8 @@ Each run writes to `outputs/<task>/<run>/`:
 | `results.jsonl` / `generations.jsonl` | Every raw model answer. This is the checkpoint. |
 | `tasks/<group>.jsonl` | The same records, one file per finished group: ChemLLMBench `<subtask>_k<k>_<strategy>`, MoleculeNet `<dataset>_k<k>_seed<seed>`, retrosynthesis `mols_00000-00099` (100 molecules each). Each file is written as soon as its group's last answer lands. |
 | `results.csv` | Per-molecule results as a table. |
-| `predictions/` | ChemLLMBench: one CSV of raw answers and parsed predictions per task, k and strategy. |
+| `predictions/` | ChemLLMBench: one CSV of raw answers and parsed predictions per task, k and strategy. IFEval/IFBench: one CSV per benchmark with strict and loose pass/fail per prompt. |
+| `eval/` | IFEval/IFBench: the files handed to IFBench's `run_eval.py`, its per-prompt results and its printed report (`report.txt`). |
 | `metrics.csv` / `summary.json` | The final scores. |
 | `perf.json` | Server throughput and latency (only with `--perf`). |
 
@@ -431,6 +472,8 @@ Good to know:
 | `DEEPRETRO_DATA_DIR` | DeepRetro's `data/` folder, if not in the default place. |
 | `CHEMBERTA4_CHEMLLMBENCH_DATA` / `CHEMBERTA4_CHEMLLMBENCH_RAW` | Override the ChemLLMBench committed / downloaded data folders. |
 | `CHEMLLMBENCH_SRC_DIR` | ChemLLMBench reference checkout, for the parity tests and `--copy-shipped`. |
+| `IFBENCH_DIR` | An existing IFBench checkout to score IFEval/IFBench with, instead of cloning one into `data/raw/`. Also turns on the test that runs the real scorer. |
+| `CHEMBERTA4_IF_RAW` | Override the IFEval/IFBench download folder. |
 | `AZ_MODELS_PATH` | Folder holding the AiZynthFinder models (`autosolve`). |
 | `AZ_MODEL_CONFIG_PATH` | Fallback AZ config, used only when the one above is missing. |
 | `HF_TOKEN` | Hugging Face write token, for `--hf-repo`. |
@@ -460,6 +503,7 @@ src/chemberta4/
   tasks/moleculenet/          config, data, prompts, metrics, run
   tasks/retrosynthesis/       data, run, autosolve, AiZynthFinder wrapper
   tasks/chemllmbench/         copied task families, registry, run; see CHEMLLMBENCH.md
+  tasks/instruction_following/ IFEval/IFBench data, run; scored by IFBench's run_eval.py
   evaluation/
     backends/base.py          ModelBackend.generate() -> Response
     backends/vllm_server.py   client for the vLLM OpenAI-compatible server

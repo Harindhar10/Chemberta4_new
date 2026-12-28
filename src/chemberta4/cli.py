@@ -497,6 +497,104 @@ def run_chemllmbench(args: Namespace) -> None:
 
 
 # --------------------------------------------------------------------------
+# IFEval / IFBench
+# --------------------------------------------------------------------------
+def run_instruction_following(args: Namespace) -> None:
+    """Generate IFEval or IFBench answers and score them with IFBench's run_eval."""
+    from chemberta4.tasks.instruction_following import run as task
+
+    benchmark = args.task  # "ifeval" or "ifbench"
+    model_slug = args.model.rstrip("/").split("/")[-1]
+    run_id = f"{model_slug}{f'_think_{args.thinking_effort}' if args.thinking else ''}"
+    run_dir = Path(args.out_root) / benchmark / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    api_key = reporting.wandb_available(args.wandb_api_key) if args.wandb_project else None
+    if args.wandb_project and not api_key:
+        print("no W&B key (--wandb-api-key or $WANDB_API_KEY); this run will not be logged")
+    if api_key:
+        reporting.login(api_key)  # fail on a bad key before spending GPU time
+    hf_token = hub_setup(args)
+
+    requests = task.build_requests(benchmark, args.limit)
+    todo = runner.pending(
+        requests, task.done_keys(runner.load_jsonl(run_dir / "results.jsonl")), task.resume_key
+    )
+    announce(args, run_dir, len(requests))
+    print(f"{len(requests) - len(todo)} already done, generating {len(todo)}")
+
+    group_of = lambda request: request.benchmark  # noqa: E731
+    groups = group_files(
+        run_dir, requests, group_of=group_of, item_key=task.resume_key, key_of=task.record_key
+    )
+
+    backend = make_backend(args)
+    perf_data = None
+    with perf_mod.perf_window(args.perf) as perf:
+        counts = generate_items(
+            args,
+            backend,
+            run_dir,
+            items=todo,
+            group_of=group_of,
+            on_group_done=groups,
+            messages_of=task.request_messages,
+            metadata_of=lambda request: task.request_metadata(request, run_id),
+            finish=lambda request, messages, response: task.make_record(
+                backend,
+                request,
+                messages,
+                response,
+                run_id=run_id,
+                thinking=args.thinking,
+                thinking_effort=args.thinking_effort,
+            ),
+            custom_id=lambda request: request.custom_id,
+            out_path=run_dir / "results.jsonl",
+            keep=lambda rec: rec["status"] != "api_error",
+            status_of=lambda rec: rec["status"],
+        )
+        if perf is not None and todo:
+            completed = sum(v for k, v in counts.items() if k != "dropped")
+            perf_data = (perf_mod.write_perf(perf, run_dir, completed), perf.samples)
+    if counts.get("pending"):
+        return  # --no-wait: scored once the batches are collected
+    if is_closed(args):
+        print_cost_summary(run_dir / "results.jsonl")
+
+    metrics, _ = task.evaluate_run(run_dir, keys={task.resume_key(r) for r in requests})
+    print()
+    print(task.report(metrics))
+    if metrics.empty:
+        print("nothing scored; skipping W&B/HF upload")
+        return
+    metrics.to_csv(run_dir / "metrics.csv", index=False)
+    print(f"\nwrote {run_dir / 'metrics.csv'}, summary.json, predictions/ and eval/")
+
+    from chemberta4.tasks.instruction_following.data import IFBENCH_COMMIT
+
+    config = run_config(args, run_dir, benchmark=benchmark, ifbench_commit=IFBENCH_COMMIT)
+    if args.wandb_project and api_key:
+        reporting.log_run(
+            project=args.wandb_project,
+            run_name=f"{benchmark}_{model_slug}",
+            config=config,
+            metrics=metrics,
+            perf=perf_data,
+        )
+    if hf_token:
+        hub.push_run(
+            repo_id=args.hf_repo,
+            task=benchmark,
+            run_id=run_id,
+            run_dir=run_dir,
+            config=config,
+            metrics_md=hub.instruction_following_metrics_md(metrics),
+            token=hf_token,
+        )
+
+
+# --------------------------------------------------------------------------
 # Retrosynthesis
 # --------------------------------------------------------------------------
 def az_cache_path(args: Namespace, data_slug: str) -> Path:

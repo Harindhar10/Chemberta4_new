@@ -12,8 +12,11 @@ in from a DeepRetro checkout; point ``DEEPRETRO_DATA_DIR`` at its ``data/``
 directory if it is not in the default place. ChemLLMBench downloads the files
 its loaders fetch from the web (DeepChem CSVs, ChEBI-20, the USPTO training
 pickles) into ``data/raw/chemllmbench/``; its test sets are already committed.
+IFEval and IFBench clone the IFBench repo (their scorer) at a pinned commit,
+download the IFEval prompts, and fetch the NLTK data the scorer needs, all
+into ``data/raw/instruction_following/`` (or ``$IFBENCH_DIR`` for the clone).
 
-Both are idempotent: re-running overwrites with the same content.
+All are idempotent: re-running overwrites with the same content.
 """
 
 from __future__ import annotations
@@ -31,7 +34,11 @@ def main(argv: list[str] | None = None) -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
-    parser.add_argument("--task", required=True, choices=["moleculenet", "retrosynthesis", "chemllmbench"])
+    parser.add_argument(
+        "--task",
+        required=True,
+        choices=["moleculenet", "retrosynthesis", "chemllmbench", "ifeval", "ifbench"],
+    )
     parser.add_argument(
         "--datasets",
         default=None,
@@ -52,6 +59,12 @@ def main(argv: list[str] | None = None) -> None:
         names = args.datasets or ",".join(DATASETS)
         out = args.data_dir or str(DATA_DIR)
         data.main(["--datasets", names, "--data_dir", out])
+        return
+
+    if args.task in ("ifeval", "ifbench"):
+        from chemberta4.tasks.instruction_following import data as if_data
+
+        if_data.prepare([args.task])
         return
 
     if args.task == "chemllmbench":

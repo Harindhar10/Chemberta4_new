@@ -28,6 +28,7 @@ MODULES = [
     "chemberta4.tasks.chemllmbench.data",
     "chemberta4.tasks.chemllmbench.registry",
     "chemberta4.tasks.chemllmbench.run",
+    "chemberta4.tasks.instruction_following.run",
     "chemberta4.evaluation.reporting",
     "chemberta4.deepretro.one_step_eval",
     "chemberta4.deepretro.llm_helpers",

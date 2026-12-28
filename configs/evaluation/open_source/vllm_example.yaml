@@ -45,6 +45,10 @@ az_workers: 4                # each worker loads its own AZ model and stock
 # subtasks: all              # task keys or groups, e.g. "property_prediction,smiles_to_iupac"
 # strategy: random           # random | scaffold
 
+# IFEval / IFBench (--task ifeval|ifbench) use `limit` above and nothing else here.
+# max_output_tokens defaults to 2048 for them when not set; the value above applies
+# to every task, so comment it out to get that default.
+
 # Observability
 perf: false                  # scrape the server's /metrics during generation
 # wandb_project: chemberta4-eval

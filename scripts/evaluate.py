@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Evaluate a vLLM-served model, Claude or GPT on MoleculeNet, single-step retrosynthesis or ChemLLMBench.
+"""Evaluate a vLLM-served model, Claude or GPT on MoleculeNet, single-step retrosynthesis, ChemLLMBench, IFEval or IFBench.
 
 Start the server first, in its own environment::
 
@@ -18,6 +18,9 @@ then point this at it::
 
     python scripts/evaluate.py --task chemllmbench \
         --model hosted_vllm/Qwen/Qwen3.8-27B --subtasks property_prediction --shots 0,10
+
+    python scripts/evaluate.py --task ifeval --model hosted_vllm/Qwen/Qwen3.8-27B
+    python scripts/evaluate.py --task ifbench --model hosted_vllm/Qwen/Qwen3.8-27B
 
 Claude and GPT need no server; the model id names the provider and the key
 comes from $ANTHROPIC_API_KEY / $OPENAI_API_KEY. Requests go through the Batch
@@ -53,6 +56,12 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from chemberta4.model_profiles import Sampling, effort_choices, resolve_effort  # noqa: E402
 
+#: Instruction-following tasks, scored by IFBench's run_eval.
+IF_TASKS = ("ifeval", "ifbench")
+#: Their token cap without thinking: some prompts ask for 300+ words, which
+#: 1024 tokens can cut off (lm-eval uses 1280 for IFEval).
+IF_MAX_OUTPUT_TOKENS = 2048
+
 
 def load_config(path: str | None) -> dict:
     """Read a YAML config, or return an empty dict when none was given."""
@@ -70,7 +79,11 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
-    p.add_argument("--task", required=True, choices=["moleculenet", "retrosynthesis", "chemllmbench"])
+    p.add_argument(
+        "--task",
+        required=True,
+        choices=["moleculenet", "retrosynthesis", "chemllmbench", *IF_TASKS],
+    )
     p.add_argument(
         "--model",
         help="hosted_vllm/<hf id>, anthropic/<claude id> or openai/<gpt id>",
@@ -91,7 +104,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-output-tokens",
         type=int,
         default=None,
-        help="default: 1024, or 16384 with --thinking",
+        help="default: 1024 (2048 for ifeval/ifbench), or 16384 with --thinking",
     )
     gen.add_argument(
         "--workers", type=int, default=None, help="concurrent requests; vLLM batches them"
@@ -284,7 +297,9 @@ def resolve(args: argparse.Namespace, config: dict) -> argparse.Namespace:
     except ValueError as exc:
         sys.exit(str(exc))
     if args.max_output_tokens is None:
-        args.max_output_tokens = 16384 if args.thinking else 1024
+        args.max_output_tokens = (
+            16384 if args.thinking else IF_MAX_OUTPUT_TOKENS if args.task in IF_TASKS else 1024
+        )
     if args.out_root is None:
         args.out_root = config.get("out_root") or str(REPO_ROOT / "outputs")
     return args
@@ -298,6 +313,10 @@ def main(argv: list[str] | None = None) -> None:
         from chemberta4.cli import run_moleculenet
 
         run_moleculenet(args)
+    elif args.task in IF_TASKS:
+        from chemberta4.cli import run_instruction_following
+
+        run_instruction_following(args)
     elif args.task == "chemllmbench":
         from chemberta4.cli import run_chemllmbench
 

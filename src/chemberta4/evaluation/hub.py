@@ -197,6 +197,32 @@ def chemllmbench_metrics_md(metrics: Any) -> str:
     return md_table(rows, ["task", "k", "strategy", "metric", "value", "n", "parse fail rate"])
 
 
+def instruction_following_metrics_md(metrics: Any) -> str:
+    """The four IFEval/IFBench accuracies per benchmark, as one row each.
+
+    >>> import pandas as pd
+    >>> names = ["prompt_level_strict_acc", "inst_level_strict_acc",
+    ...          "prompt_level_loose_acc", "inst_level_loose_acc"]
+    >>> df = pd.DataFrame({"task": ["ifeval"] * 4, "metric": names,
+    ...                    "value": [0.8, 0.85, 0.82, 0.87], "n": [541] * 4})
+    >>> print(instruction_following_metrics_md(df))
+    | benchmark | prompt strict | inst strict | prompt loose | inst loose | n |
+    | --- | --- | --- | --- | --- | --- |
+    | ifeval | 0.8 | 0.85 | 0.82 | 0.87 | 541 |
+    """
+    if metrics is None or metrics.empty:
+        return "_No scored results._"
+    names = ["prompt_level_strict_acc", "inst_level_strict_acc",
+             "prompt_level_loose_acc", "inst_level_loose_acc"]
+    rows = []
+    for bench, group in metrics.groupby("task", sort=False):
+        values = group.set_index("metric")["value"]
+        rows.append((bench, *(values.get(n) for n in names), int(group["n"].iloc[0])))
+    return md_table(
+        rows, ["benchmark", "prompt strict", "inst strict", "prompt loose", "inst loose", "n"]
+    )
+
+
 def retrosynthesis_metrics_md(summary: dict[str, Any]) -> str:
     """Top-1 and top-k accuracy (%) from the :func:`summarize` dict."""
     rows = [

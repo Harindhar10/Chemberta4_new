@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "chemberta4"
 version = "0.1.0"
-description = "Evaluation of open-source LLMs on MoleculeNet, single-step retrosynthesis and ChemLLMBench, served by vLLM"
+description = "Evaluation of open-source LLMs on MoleculeNet, single-step retrosynthesis, ChemLLMBench, IFEval and IFBench, served by vLLM"
 requires-python = ">=3.11"
 dependencies = [
     "pandas",
@@ -31,6 +31,9 @@ az = ["aizynthfinder"]
 # ChemLLMBench: scikit-learn scores the Yes/No tasks; the rest score molecule
 # captioning and design (BLEU/ROUGE/METEOR, Levenshtein, FCD).
 chemllmbench = ["scikit-learn", "evaluate", "Levenshtein", "rouge-score", "nltk", "fcd"]
+# IFEval / IFBench: the scorer's dependencies. Scoring runs IFBench's run_eval.py
+# from a checkout pinned to the same commit (scripts/prepare_data.py clones it).
+ifeval = ["ifbench @ git+https://github.com/allenai/IFBench@36e538d6c7fd293a810c662db36f2e359f87855d"]
 dev = ["pytest"]
 
 [tool.setuptools.packages.find]
