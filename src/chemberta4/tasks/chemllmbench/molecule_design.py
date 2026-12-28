@@ -209,6 +209,7 @@ def load_dataset(name, sample_strategy="random", k=0):
 
 
 # ── Runner section (parsing, normalisation, metrics) ────────────────────────
+import functools
 import re
 from chemberta4.tasks.chemllmbench.data import DATA_DIR, fetch_url, box_pickle_path
 from chemberta4.tasks.chemllmbench.parsing import extract_json_answer, strip_thinking
@@ -280,16 +281,61 @@ def _fp_similarities(mol_a, mol_b):
     return maccs, rdk, morgan
 
 
+def _frechet_distance(mu1, sigma1, mu2, sigma2, eps=1e-6):
+    """Frechet distance between two Gaussians, following fcd's stable formula.
+
+    Reimplemented because fcd 1.2.2 calls ``scipy.linalg.sqrtm(..., disp=False)``,
+    and scipy >= 1.18 no longer accepts ``disp``.
+
+    >>> import numpy as np
+    >>> _frechet_distance(np.zeros(2), np.eye(2), np.zeros(2), np.eye(2))
+    0.0
+    >>> round(_frechet_distance(np.zeros(2), np.eye(2), np.ones(2), np.eye(2)), 6)
+    2.0
+    """
+    from scipy import linalg
+
+    mu1, mu2 = np.atleast_1d(mu1), np.atleast_1d(mu2)
+    sigma1, sigma2 = np.atleast_2d(sigma1), np.atleast_2d(sigma2)
+    diff = mu1 - mu2
+
+    covmean = linalg.sqrtm(sigma1.dot(sigma2))
+    is_real = np.allclose(np.diagonal(covmean).imag, 0, atol=1e-3)
+    if not np.isfinite(covmean).all() or not is_real:
+        # Product might be almost singular: add a small offset to the diagonals.
+        offset = np.eye(sigma1.shape[0]) * eps
+        covmean = linalg.sqrtm((sigma1 + offset).dot(sigma2 + offset))
+    if np.iscomplexobj(covmean):
+        if not np.allclose(np.diagonal(covmean).imag, 0, atol=1e-3):
+            raise ValueError(f"Imaginary component {np.max(np.abs(covmean.imag))}")
+        covmean = covmean.real
+
+    return float(diff.dot(diff) + np.trace(sigma1) + np.trace(sigma2)
+                 - 2 * np.trace(covmean))
+
+
+@functools.lru_cache(maxsize=1)
+def _fcd_model():
+    """The ChemNet reference model, loaded once per process."""
+    from fcd import load_ref_model
+    return load_ref_model()
+
+
 def _compute_fcd(valid_pred_smiles, true_smiles):
     """FCD between valid predictions and ground truth. NaN if unavailable."""
+    if len(valid_pred_smiles) < 2 or len(true_smiles) < 2:
+        return float("nan")
     try:
-        from fcd import get_fcd , load_ref_model
-        model = load_ref_model()
-        if len(valid_pred_smiles) < 2 or len(true_smiles) < 2:
-            return float("nan")
-        return float(get_fcd(valid_pred_smiles, true_smiles,model))
+        from fcd import get_predictions
+        model = _fcd_model()
+        act_pred = get_predictions(model, valid_pred_smiles)
+        act_true = get_predictions(model, true_smiles)
+        return _frechet_distance(
+            act_pred.mean(axis=0), np.cov(act_pred.T),
+            act_true.mean(axis=0), np.cov(act_true.T),
+        )
     except Exception as e:
-        print(f"[!] FCD could not be computed: {e}")
+        print(f"[!] FCD could not be computed: {e!r}")
         return float("nan")
 
 
