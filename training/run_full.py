@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime
 from importlib.metadata import version
 from importlib.util import find_spec
@@ -100,6 +101,29 @@ def run_config(config, gpus):
     return values
 
 
+def resume_run(wandb, tracking, settings, attempts=10, wait=30):
+    """Resume the tracked run, waiting while W&B still holds it for the last writer.
+
+    Right after the training ranks exit, the server can refuse the resume with
+    "run ID ... is in use" until it has processed their finish.
+    """
+    for attempt in range(attempts):
+        try:
+            return wandb.init(
+                project=PROJECT,
+                mode="online",
+                id=tracking["id"],
+                entity=tracking["entity"],
+                resume="must",
+                settings=settings,
+            )
+        except Exception as error:
+            if "in use" not in str(error) or attempt == attempts - 1:
+                raise
+            print(f"W&B run still in use; retrying in {wait}s", flush=True)
+            time.sleep(wait)
+
+
 def launch(config, retry, api, repo_id, wandb, gpus=None):
     output = mixture.ROOT / config["output_dir"]
     record = output / "tracking.json"
@@ -172,14 +196,7 @@ def launch(config, retry, api, repo_id, wandb, gpus=None):
 
     metrics = read_metrics(output, artifacts=model_artifacts(output))
     reload_metrics = read_metrics(output / "reload", training=False)
-    with wandb.init(
-        project=PROJECT,
-        mode="online",
-        id=tracking["id"],
-        entity=tracking["entity"],
-        resume="must",
-        settings=settings,
-    ) as run:
+    with resume_run(wandb, tracking, settings) as run:
         results = {"final/" + k: v for k, v in metrics.items()}
         results.update({"reload/" + k: v for k, v in reload_metrics.items()})
         run.log(results)

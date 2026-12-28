@@ -161,6 +161,22 @@ def test_invalid_reload_blocks_upload(job):
     api.create_repo.assert_not_called()
 
 
+def test_resume_waits_while_run_in_use(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(full.time, "sleep", sleeps.append)
+    wandb = MagicMock()
+    wandb.init.side_effect = [RuntimeError("run ID abc is in use"), "run"]
+    tracking = {"id": "abc", "entity": "team"}
+    assert full.resume_run(wandb, tracking, None, wait=5) == "run"
+    assert sleeps == [5] and wandb.init.call_count == 2
+    wandb.init.side_effect = RuntimeError("permission denied")
+    with pytest.raises(RuntimeError, match="permission"):
+        full.resume_run(wandb, tracking, None)
+    wandb.init.side_effect = RuntimeError("in use")
+    with pytest.raises(RuntimeError, match="in use"):
+        full.resume_run(wandb, tracking, None, attempts=2, wait=0)
+
+
 def test_run_recipe_commands(tmp_path, monkeypatch):
     run = MagicMock()
     monkeypatch.setattr(full.subprocess, "run", run)
