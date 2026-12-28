@@ -19,11 +19,19 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import sys
 from collections import defaultdict
 from pathlib import Path
 
+# scripts/evaluate.py would otherwise shadow the HF `evaluate` package that
+# the mol_design BLEU metric imports.
+sys.path[:] = [p for p in sys.path if Path(p or ".").resolve() != Path(__file__).resolve().parent]
+
 import pandas as pd
 from huggingface_hub import CommitOperationAdd, HfApi, hf_hub_download
+from rdkit import RDLogger
+
+RDLogger.DisableLog("rdApp.*")  # model answers include many unparsable SMILES
 
 from chemberta4.evaluation.hub import hub_token
 from chemberta4.evaluation.runner import load_jsonl
@@ -93,6 +101,9 @@ def backfill_run(repo: str, run: str, out_dir: Path, token: str | None) -> list[
                   + ", ".join(f"{m} {published[m]} vs {new[m]}" for m in bad) + "), SKIPPED")
             continue
         fcd = new["fcd"]
+        if fcd is None or math.isnan(fcd):
+            print(f"{run} k={k} {strategy}: FCD still could not be computed, SKIPPED")
+            continue
         print(f"{run:<28} k={k:<3} {strategy:<8} n={n:<4} fcd: blank -> {fcd:.4f}")
         metrics.at[idx, "value"] = fcd
         summary[TASK][f"k{k}_{strategy}"]["fcd"] = fcd
