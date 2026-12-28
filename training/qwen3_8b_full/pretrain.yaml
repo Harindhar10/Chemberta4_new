@@ -1,0 +1,36 @@
+model_name_or_path: Qwen/Qwen3-8B
+model_revision: b968826d9c46dd6066d109eabc6255188de91218
+template: qwen3
+# document_collator needs a custom 4D mask, which flash-attn would ignore.
+flash_attn: sdpa
+
+stage: pt
+do_train: true
+finetuning_type: full
+# ZeRO-3 shards weights, gradients and optimizer state across GPUs.
+deepspeed: qwen3_8b_full/ds_z3.json
+
+# LlamaFactory requires both names even when loading tokenized splits.
+dataset: train
+eval_dataset: validation
+tokenized_path: data/tokenized/qwen3_8b_full
+cutoff_len: 2048
+do_eval: true
+per_device_eval_batch_size: 1
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 1
+gradient_checkpointing: true
+bf16: true
+learning_rate: 1.0e-5
+lr_scheduler_type: cosine
+# Below 1, warmup_steps is a fraction of the total steps.
+warmup_steps: 0.1
+weight_decay: 0.0
+num_train_epochs: 1.0
+seed: 42
+
+output_dir: outputs/qwen3_8b_full/chem_mixture
+logging_steps: 1
+# Skip optimizer checkpoints; the final model is still saved.
+save_strategy: "no"
+report_to: none

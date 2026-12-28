@@ -113,6 +113,32 @@ def test_source_losses_span_chunks(monkeypatch):
     assert totals.pop() == {}
 
 
+def test_source_losses_sum_across_ranks(monkeypatch):
+    import torch.distributed as dist
+
+    reduced = []
+
+    def all_reduce(tensor):
+        # Pretend a second rank holds identical totals.
+        reduced.append(tensor.dtype)
+        tensor.mul_(2)
+
+    monkeypatch.setattr(dist, "is_available", lambda: True)
+    monkeypatch.setattr(dist, "is_initialized", lambda: True)
+    monkeypatch.setattr(dist, "all_reduce", all_reduce)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    totals = dc.SourceTotals(["a", "b"])
+    logits = torch.randn(1, 3, 4)
+    labels = torch.tensor([[1, 2, 3]])
+    totals.add(logits, labels, torch.tensor([[0, 0, 0]]))
+    # The mean is unchanged when sums and counts both double.
+    assert totals.pop() == {"a": pytest.approx(sum(token_losses(logits, labels)) / 2)}
+    assert reduced == [torch.float64, torch.long]
+    # A rank that saw no tokens still joins both reductions.
+    assert totals.pop() == {}
+    assert len(reduced) == 4
+
+
 def config(**values):
     return SimpleNamespace(_attn_implementation="sdpa", **values)
 

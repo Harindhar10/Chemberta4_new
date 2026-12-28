@@ -25,13 +25,17 @@ RECIPE = "qwen3_8b_lora"
 PROJECT = "chemberta4-training"
 
 
-def read_metrics(output, training=True, expected_steps=None):
+ADAPTER_FILES = ("adapter_config.json", "adapter_model.safetensors")
+
+
+def read_metrics(output, training=True, expected_steps=None, artifacts=ADAPTER_FILES):
+    """Check a run's results and saved files; artifacts lists files that must be nonempty."""
     metrics = json.loads((output / "eval_results.json").read_text())
     keys = ["eval_loss", "eval_perplexity"]
     if training:
         metrics.update(json.loads((output / "train_results.json").read_text()))
         keys.append("train_loss")
-        for filename in ("adapter_config.json", "adapter_model.safetensors"):
+        for filename in artifacts:
             if not (output / filename).stat().st_size:
                 raise RuntimeError(f"Empty {output / filename}")
         state = json.loads((output / "trainer_state.json").read_text())

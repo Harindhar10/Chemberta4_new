@@ -89,3 +89,28 @@ def test_mixture_recipes():
     assert (
         configs[1]["freeze_vision_tower"] and configs[1]["freeze_multi_modal_projector"]
     )
+
+
+def test_split_stats():
+    texts = (("smiles", "C"), ("fineweb", "CC"), ("smiles", "CCC"))
+    rows = [{"source": source, "text": text} for source, text in texts]
+    sources = ["chempile", *mixture.source_names(rows)]
+    data = mixture.pack(rows, Tokenizer(), 8, sources)
+    stats = mixture.split_stats(rows, data, sources)
+    assert stats["smiles"]["rows"] == 2 and stats["smiles"]["tokens"] == 6
+    assert stats["fineweb"] == {"rows": 1, "tokens": 3, "token_share": 100 / 3}
+    assert stats["chempile"]["tokens"] == 0
+    assert sum(v["token_share"] for v in stats.values()) == pytest.approx(100)
+
+
+def test_full_recipe_matches_lora_data():
+    lora, full = mixture.recipe("qwen3_8b_lora"), mixture.recipe("qwen3_8b_full")
+    for key in ("model_name_or_path", "model_revision", "cutoff_len", "seed"):
+        assert full[key] == lora[key]
+    assert full["finetuning_type"] == "full" and full["flash_attn"] == "sdpa"
+    assert not any(key.startswith("lora_") for key in full)
+    assert full["tokenized_path"] != lora["tokenized_path"]
+    assert full["save_strategy"] == "no"
+    deepspeed = json.loads((mixture.ROOT / full["deepspeed"]).read_text())
+    assert deepspeed["zero_optimization"]["stage"] == 3
+    assert deepspeed["zero_optimization"]["stage3_gather_16bit_weights_on_model_save"]

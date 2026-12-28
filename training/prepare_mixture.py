@@ -12,6 +12,7 @@ DATASET = "sauravroy34/chem_mixture_tokens_100000"
 REVISION = "8457b4507a8542ad73ca997513605ed939799262"
 SPLITS = {"train": ("train", 1554), "valid": ("validation", 188)}
 SOURCES_FILE = "sources.json"
+STATS_FILE = "mixture_stats.json"
 
 
 def recipe(name):
@@ -103,6 +104,7 @@ def prepare(raw, config):
     ):
         raise ValueError("Expected a distinct EOS token for causal training")
     result = DatasetDict()
+    stats = {}
     sources = source_names(*(raw[split] for split in SPLITS))
     for source, (target, count) in SPLITS.items():
         rows = list(raw[source])
@@ -123,17 +125,40 @@ def prepare(raw, config):
             "blocks",
             flush=True,
         )
-        kinds = [kind for block in data["source_ids"] for kind in block]
-        for index, name in enumerate(sources):
-            print(f"  {name}: {kinds.count(index)} tokens", flush=True)
+        stats[target] = split_stats(rows, data, sources)
+        for name, values in stats[target].items():
+            print(
+                f"  {name}: {values['rows']} rows, {values['tokens']} tokens,",
+                f"{values['token_share']:.2f}% of tokens",
+                flush=True,
+            )
     output = ROOT / config["tokenized_path"]
     result.save_to_disk(str(output))
     (output / SOURCES_FILE).write_text(json.dumps(sources))
+    (output / STATS_FILE).write_text(json.dumps(stats, indent=2))
+
+
+def split_stats(rows, data, sources):
+    """Rows, packed tokens and token share (%) per source for one split."""
+    kinds = [kind for block in data["source_ids"] for kind in block]
+    return {
+        name: {
+            "rows": sum(row["source"] == name for row in rows),
+            "tokens": kinds.count(index),
+            "token_share": 100 * kinds.count(index) / len(kinds),
+        }
+        for index, name in enumerate(sources)
+    }
 
 
 def load_sources(config):
     """Source names saved with a recipe's tokenized data, in source_ids order."""
     return json.loads((ROOT / config["tokenized_path"] / SOURCES_FILE).read_text())
+
+
+def load_stats(config):
+    """Per-split mixture statistics saved with a recipe's tokenized data."""
+    return json.loads((ROOT / config["tokenized_path"] / STATS_FILE).read_text())
 
 
 def main(names=RECIPES):

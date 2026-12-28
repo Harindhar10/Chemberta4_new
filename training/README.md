@@ -23,6 +23,7 @@ uv pip install --python /venv/chemberta-training/bin/python \
     "transformers==5.8.0" \
     "datasets==4.0.0" \
     "wandb==0.31.0" \
+    deepspeed \
     huggingface_hub \
     jinja2 \
     pyyaml
@@ -110,6 +111,39 @@ The launcher requires fresh output paths. It writes smoke tests under
 `adapter_config.json`, `train_results.json`, `eval_results.json` and
 `reload/eval_results.json`. Keep the corresponding base weights to use
 each adapter. Archive previous runs or change `output_dir` before repeating.
+
+## Full fine-tuning (multi-GPU)
+
+`run_full.py` updates every weight of Qwen3-8B on the same mixture. It uses the
+same row isolation and per-source losses as the LoRA run. AdamW needs about 130 GB
+for the weights, gradients and optimizer state. DeepSpeed ZeRO-3
+([`qwen3_8b_full/ds_z3.json`](qwen3_8b_full/ds_z3.json)) shards all three across
+the GPUs, and each GPU trains on different blocks. Use at least two BF16 GPUs; 4–8
+GPUs with 80 GB each are recommended. The install command above includes `deepspeed`.
+Allow about 40 GB of disk: the smoke test and the full run each save a 16 GB BF16 model.
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1,2,3 python run_full.py
+# If only the upload failed:
+CUDA_VISIBLE_DEVICES=0,1,2,3 python run_full.py --publish-only
+```
+
+The launcher prepares `data/tokenized/qwen3_8b_full`. That directory also holds
+`mixture_stats.json` with rows, tokens and token share for each source and split.
+The launcher then runs a two-step smoke test and the full epoch under `torchrun`.
+The recipe in [`qwen3_8b_full/pretrain.yaml`](qwen3_8b_full/pretrain.yaml) uses
+learning rate 1e-5, a cosine schedule, 10% warmup and one block per GPU per step.
+
+All logs go to one W&B run in `chemberta4-training`: train and eval loss after every step, per-source curves,
+system metrics, and the run's exact `recipe.yaml` and `ds_z3.json`. The two files appear under Files and as the
+`qwen3-8b-full-recipe` config artifact.
+
+The saved model is reloaded and evaluated on one GPU. It is then published **publicly** to
+`<HF username>/Qwen3-8B-Data-Mixture-1`, with the config, safetensors weights and tokenizer. The model
+card, titled *Qwen3-8B Data Mixture 1*, includes the mixture table, results by source and a link to the
+W&B run. An existing private repository with that name stops the run. Outputs are written to
+`outputs/qwen3_8b_full/chem_mixture/`, the smoke test to `chem_mixture_smoke/`. Optimizer checkpoints
+are not saved.
 
 ## Supervised fine-tuning demos
 

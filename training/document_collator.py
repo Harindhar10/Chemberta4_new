@@ -88,9 +88,7 @@ class SourceTotals:
         # Position t predicts labels[t + 1], which belongs to source_ids[t + 1].
         logits, labels, kinds = logits[:, :-1], labels[:, 1:], source_ids[:, 1:]
         if self.sums is None:
-            size = len(self.sources)
-            self.sums = torch.zeros(size, dtype=torch.float64, device=logits.device)
-            self.counts = torch.zeros(size, dtype=torch.long, device=logits.device)
+            self.allocate(logits.device)
         with torch.no_grad():
             for start in range(0, labels.shape[1], CHUNK):
                 part = slice(start, start + CHUNK)
@@ -105,10 +103,31 @@ class SourceTotals:
                 self.sums.index_add_(0, kind, losses.double())
                 self.counts.index_add_(0, kind, torch.ones_like(kind))
 
+    def allocate(self, device):
+        import torch
+
+        size = len(self.sources)
+        self.sums = torch.zeros(size, dtype=torch.float64, device=device)
+        self.counts = torch.zeros(size, dtype=torch.long, device=device)
+
     def pop(self):
-        """Mean loss per source with tokens since the last call, then reset."""
+        """Mean loss per source with tokens since the last call, then reset.
+
+        Under torch.distributed every rank calls Trainer.log at the same points,
+        so the totals are summed across ranks, including ranks with no tokens.
+        """
+        import torch
+        import torch.distributed as dist
+
+        distributed = dist.is_available() and dist.is_initialized()
         if self.sums is None:
-            return {}
+            if not distributed:
+                return {}
+            cuda = torch.cuda.is_available()
+            self.allocate(f"cuda:{torch.cuda.current_device()}" if cuda else "cpu")
+        if distributed:
+            dist.all_reduce(self.sums)
+            dist.all_reduce(self.counts)
         sums, counts = self.sums.tolist(), self.counts.tolist()
         self.sums = self.counts = None
         return {
